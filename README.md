@@ -4,7 +4,7 @@ Let a client edit the copy of a preview build in place and get the result as a G
 
 ## Quick start
 
-1. **Deploy the Worker.** Copy `examples/worker`, set the `vars` in `wrangler.jsonc`, then `wrangler deploy` and `wrangler secret put GITHUB_TOKEN` / `REVIEW_KEY` (see `examples/worker/README.md`).
+1. **Deploy the Worker.** The package is not on npm yet; it is installed from GitHub (`github:palermomarco/redline-preview`), which `examples/worker/package.json` already declares. Copy `examples/worker`, run `npm install` in it, set the `vars` in `wrangler.jsonc`, then `npx wrangler deploy` and `npx wrangler secret put GITHUB_TOKEN` / `REVIEW_KEY` (see `examples/worker/README.md`).
 2. **Add the script to preview builds only.**
    ```html
    <script type="module" src="/path/to/overlay.js" data-review-endpoint="https://your-worker.example.workers.dev"></script>

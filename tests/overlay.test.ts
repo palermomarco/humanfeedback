@@ -291,6 +291,24 @@ describe('review overlay UI', () => {
     expect(text).not.toMatch(/\b[a-z_]+\.[a-z_]+\b/);
   });
 
+  it('renders stored section and tag as text, never as markup', () => {
+    document.body.innerHTML = `<main><p id="p1">Text</p></main>`;
+    seed([{
+      id: 'r1', path: '/', pageTitle: '', selector: '#p1', section: '<img src=x onerror="window.__x=1">',
+      tag: 'p', original: 'Text', proposed: 'New', comment: '', ts: 1,
+    }, {
+      id: 'r2', path: '/', pageTitle: '', selector: '#p1', section: '', tag: '<b id="tagx">t</b>',
+      original: 'Text', proposed: 'New', comment: '', ts: 2,
+    }]);
+    initReview(document, window);
+    enterReview();
+    const panel = document.querySelector('[data-review-main-panel]')!;
+    expect(panel.querySelector('img')).toBeNull();
+    expect(panel.querySelector('#tagx')).toBeNull();
+    expect(panel.textContent).toContain('<img src=x onerror="window.__x=1">');
+    expect((window as any).__x).toBeUndefined();
+  });
+
   it('options.messages overrides a single string', () => {
     initReview(document, window, { messages: { 'fab.label': 'Proof' } });
     expect(document.querySelector('[data-review-fab]')!.textContent).toBe('Proof');

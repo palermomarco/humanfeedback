@@ -24,7 +24,7 @@ export interface Env {
 const MAX_BODY = 1024 * 1024; // 1 MB
 
 function json(data: unknown, status: number, origin?: string | null): Response {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Vary': 'Origin' };
   if (origin) headers['Access-Control-Allow-Origin'] = origin;
   return new Response(JSON.stringify(data), { status, headers });
 }
@@ -62,8 +62,8 @@ export default {
     if (!env.REVIEW_KEY || !safeEqual(key, env.REVIEW_KEY)) {
       return fail('invalid_key', 'Invalid review key', 401, origin);
     }
-    if (!env.GITHUB_REPO) {
-      console.error('GITHUB_REPO is not configured');
+    if (!env.GITHUB_REPO || !env.GITHUB_TOKEN) {
+      console.error('GITHUB_REPO or GITHUB_TOKEN is not configured');
       return fail('misconfigured', 'Worker is not configured', 500, origin);
     }
 

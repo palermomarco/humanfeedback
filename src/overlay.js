@@ -418,7 +418,7 @@ function renderMainPanel(doc, win, state, persist, refreshFab, cfg) {
     <div data-review-group><strong><a href="${escapeHtml(path)}">${escapeHtml(path)}</a></strong>
       ${revs.map((rev) => `
         <div data-review-item>
-          <span>${rev.selector ? `${rev.section || rev.tag} — ` : ''}${escapeHtml((rev.proposed || rev.comment || '').slice(0, 60))}${rev.selector ? '' : escapeHtml(cfg.tr('panel.note_suffix'))}</span>
+          <span>${rev.selector ? `${escapeHtml(rev.section || rev.tag)} — ` : ''}${escapeHtml((rev.proposed || rev.comment || '').slice(0, 60))}${rev.selector ? '' : escapeHtml(cfg.tr('panel.note_suffix'))}</span>
           <button type="button" data-review-quiet data-review-del="${escapeHtml(rev.id)}">${escapeHtml(cfg.tr('panel.delete'))}</button>
         </div>`).join('')}
     </div>`).join('');

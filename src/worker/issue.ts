@@ -151,6 +151,19 @@ function fenced(lang: string, content: string): string {
   return `${fence}${lang}\n${content}\n${fence}`;
 }
 
+// Render-time helpers: the submitted values stay untouched in validation and the raw JSON block.
+function inline(text: string): string {
+  return text.replace(/\s+/g, ' ').replace(/@/g, '@\u200B');
+}
+
+function inlineCode(text: string): string {
+  const flat = text.replace(/\s+/g, ' ');
+  const longest = (flat.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
+  const tick = '`'.repeat(longest + 1);
+  const pad = flat.startsWith('`') || flat.endsWith('`') ? ' ' : '';
+  return `${tick}${pad}${flat}${pad}${tick}`;
+}
+
 const RAW_JSON_LIMIT = 60000;
 const BODY_LIMIT = 65000;
 
@@ -170,7 +183,7 @@ export function buildIssue(
   const siteUrl = opts.siteUrl.replace(/\/+$/, '');
   const count = payload.revisions.length;
   const title = msg(lang, 'issue.title', {
-    reviewer: payload.reviewer,
+    reviewer: inline(payload.reviewer),
     date: formatDate(now, lang),
     count: msg(lang, count === 1 ? 'issue.count.one' : 'issue.count.other', { n: count }),
   });
@@ -183,16 +196,16 @@ export function buildIssue(
     page.revisions.push(rev);
   }
 
-  const parts: string[] = [msg(lang, 'issue.intro', { reviewer: payload.reviewer }), ''];
+  const parts: string[] = [msg(lang, 'issue.intro', { reviewer: inline(payload.reviewer) }), ''];
   for (const [path, page] of pages) {
-    parts.push(`## ${path}${page.pageTitle ? ` — ${page.pageTitle}` : ''}`);
-    parts.push(msg(lang, 'issue.page', { url: `${siteUrl}${path}` }));
+    parts.push(`## ${inline(path)}${page.pageTitle ? ` — ${inline(page.pageTitle)}` : ''}`);
+    parts.push(msg(lang, 'issue.page', { url: `${siteUrl}${inline(path)}` }));
     parts.push('');
     page.revisions.forEach((rev, index) => {
-      parts.push(`### ${index + 1}. ${rev.section || msg(lang, 'issue.page_note')}`);
+      parts.push(`### ${index + 1}. ${rev.section ? inline(rev.section) : msg(lang, 'issue.page_note')}`);
       parts.push('');
       if (rev.selector) {
-        parts.push(msg(lang, 'issue.node', { selector: rev.selector, tag: rev.tag || msg(lang, 'issue.tag_none') }));
+        parts.push(msg(lang, 'issue.node', { selector: inlineCode(rev.selector), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
         parts.push('');
         parts.push(msg(lang, 'issue.original'));
         parts.push('');

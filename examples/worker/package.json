@@ -1,0 +1,11 @@
+{
+  "name": "redline-preview-worker-example",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "redline-preview": "github:palermomarco/redline-preview"
+  },
+  "devDependencies": {
+    "wrangler": "4.165.0"
+  }
+}

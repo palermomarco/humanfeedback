@@ -14,9 +14,11 @@ site-specific values live in `wrangler.jsonc`.
 
 ## Deploy
 
-Edit the `vars` in `wrangler.jsonc`, then from this folder:
+The `redline-preview` package is not on npm yet; `package.json` installs it from GitHub.
+Run `npm install` in this folder, edit the `vars` in `wrangler.jsonc`, then:
 
 ```bash
+npm install
 npx wrangler deploy
 npx wrangler secret put GITHUB_TOKEN
 npx wrangler secret put REVIEW_KEY

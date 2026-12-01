@@ -129,6 +129,57 @@ describe('buildIssue', () => {
     expect(body).toContain('<details>');
   });
 
+  it('drops the raw JSON block above 60000 chars and keeps the readable body', () => {
+    const revisions = Array.from({ length: 4 }, (_, i) => revision({
+      id: `r${i}`, original: 'x'.repeat(5000), proposed: 'y'.repeat(5000), comment: 'z'.repeat(2000),
+    }));
+    const { body } = buildIssue(payload({ revisions }) as never, now, IT);
+    expect(body.length).toBeLessThanOrEqual(60000);
+    expect(body).not.toContain('<details>');
+    expect(body).toContain('### 4.');
+  });
+
+  it('throws when even the readable body exceeds 65000 chars', () => {
+    const revisions = Array.from({ length: 8 }, (_, i) => revision({
+      id: `r${i}`, original: 'x'.repeat(5000), proposed: 'y'.repeat(5000), comment: 'z'.repeat(2000),
+    }));
+    expect(() => buildIssue(payload({ revisions }) as never, now, IT)).toThrow();
+  });
+
+  it('keeps multi-line section text out of heading position', () => {
+    const { body } = buildIssue(payload({
+      revisions: [revision({ section: 'Intro\n## Injected' })],
+    }) as never, now, IT);
+    expect(body.split('\n').some((line) => line.startsWith('## Injected'))).toBe(false);
+    expect(body).toContain('### 1. Intro ## Injected');
+  });
+
+  it('neutralises @mentions in the title and intro', () => {
+    const { title, body } = buildIssue(payload({ reviewer: '@octocat' }) as never, now, IT);
+    expect(title).toContain('@\u200Boctocat');
+    expect(title).not.toContain('@octocat');
+    expect(body).toContain('**@\u200Boctocat**');
+  });
+
+  it('keeps a selector with backticks inside one code span', () => {
+    const { body } = buildIssue(payload({
+      revisions: [revision({ selector: 'a`b' })],
+    }) as never, now, IT);
+    expect(body).toContain('- Nodo: ``a`b`` (p)');
+    const edge = buildIssue(payload({
+      revisions: [revision({ selector: '`x`' })],
+    }) as never, now, IT).body;
+    expect(edge).toContain('- Nodo: `` `x` `` (p)');
+  });
+
+  it('keeps the submitted values in the raw JSON block', () => {
+    const { body } = buildIssue(payload({
+      reviewer: '@octocat', revisions: [revision({ section: 'Intro\n## Injected' })],
+    }) as never, now, IT);
+    expect(body).toContain('"reviewer": "@octocat"');
+    expect(body).toContain('"section": "Intro\\n## Injected"');
+  });
+
   it('english issue uses ISO date and english headings', () => {
     const { title, body } = buildIssue(payload() as never, new Date('2026-12-01T10:00:00Z'), { lang: 'en', siteUrl: 'https://site.example' });
     expect(title).toBe('Content review — Marco — 2026-12-01 (1 change)');
@@ -244,6 +295,91 @@ describe('worker fetch handler', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('refuses to call GitHub when GITHUB_TOKEN is unset', async () => {
+    const fetchSpy = stubGithub();
+    try {
+      const res = await worker.fetch(post(payload()), { ...env, GITHUB_TOKEN: '' });
+      expect(res.status).toBe(500);
+      expect((await res.json() as { code: string }).code).toBe('misconfigured');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('sends Vary: Origin on success and on error responses', async () => {
+    const fetchSpy = stubGithub();
+    try {
+      const ok = await worker.fetch(post(payload()), env);
+      expect(ok.status).toBe(201);
+      expect(ok.headers.get('Vary')).toBe('Origin');
+      const denied = await worker.fetch(post(payload(), { 'X-Review-Key': 'nope' }), env);
+      expect(denied.status).toBe(401);
+      expect(denied.headers.get('Vary')).toBe('Origin');
+    } finally {
+      vi.unstubAllGlobals();
+      void fetchSpy;
+    }
+  });
+
+  it('answers 413 when the issue body is too large for GitHub', async () => {
+    const fetchSpy = stubGithub();
+    try {
+      const revisions = Array.from({ length: 8 }, (_, i) => revision({
+        id: `r${i}`, original: 'x'.repeat(5000), proposed: 'y'.repeat(5000), comment: 'z'.repeat(2000),
+      }));
+      const res = await worker.fetch(post(payload({ revisions })), env);
+      expect(res.status).toBe(413);
+      expect((await res.json() as { code: string }).code).toBe('too_many_revisions');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects a declared Content-Length over 1 MB', async () => {
+    const res = await worker.fetch(post(payload(), { 'Content-Length': String(1024 * 1024 + 1) }), env);
+    expect(res.status).toBe(413);
+    expect((await res.json() as { code: string }).code).toBe('too_large');
+  });
+
+  it('rejects a body over 1 MB with no or a lying Content-Length', async () => {
+    const big = JSON.stringify({ reviewer: 'x'.repeat(1024 * 1024 + 10) });
+    const bare = new Request('https://worker.example/', {
+      method: 'POST', headers: { Origin: PREVIEW, 'X-Review-Key': 'secret' }, body: big,
+    });
+    const first = await worker.fetch(bare, env);
+    expect(first.status).toBe(413);
+    expect((await first.json() as { code: string }).code).toBe('too_large');
+    const lying = new Request('https://worker.example/', {
+      method: 'POST', headers: { Origin: PREVIEW, 'X-Review-Key': 'secret', 'Content-Length': '10' }, body: big,
+    });
+    const second = await worker.fetch(lying, env);
+    expect(second.status).toBe(413);
+    expect((await second.json() as { code: string }).code).toBe('too_large');
+  });
+
+  it('answers 401 when REVIEW_KEY is unset, even for an empty key', async () => {
+    const fetchSpy = stubGithub();
+    try {
+      const res = await worker.fetch(post(payload(), { 'X-Review-Key': '' }), { ...env, REVIEW_KEY: '' });
+      expect(res.status).toBe(401);
+      expect((await res.json() as { code: string }).code).toBe('invalid_key');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('answers 405 for GET / and 404 for POST on another path', async () => {
+    const get = await worker.fetch(new Request('https://worker.example/', { headers: { Origin: PREVIEW } }), env);
+    expect(get.status).toBe(405);
+    const other = await worker.fetch(new Request('https://worker.example/other', {
+      method: 'POST', headers: { Origin: PREVIEW, 'X-Review-Key': 'secret' }, body: '{}',
+    }), env);
+    expect(other.status).toBe(404);
   });
 
   it('denies every origin when ALLOWED_ORIGINS is unset', async () => {
