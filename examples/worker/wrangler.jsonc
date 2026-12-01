@@ -1,0 +1,21 @@
+{
+  "name": "redline-preview-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "vars": {
+    // owner/name of the repo that receives the issues (required)
+    "GITHUB_REPO": "owner/site",
+    // comma-separated origins; `*` matches one label fragment ([a-z0-9-]+). Empty denies everything.
+    "ALLOWED_ORIGINS": "https://example-project--*.web.app,http://localhost:4321",
+    // base URL for the per-page link in the issue (default: the request Origin)
+    "SITE_URL": "https://site.example",
+    // label put on the issue
+    "ISSUE_LABEL": "content-review",
+    // issue language: "en" or "it"
+    "ISSUE_LANG": "en"
+    // "GITHUB_API": "https://api.github.com"  // test stub hook
+  }
+  // Secrets (never put them in this file):
+  //   npx wrangler secret put GITHUB_TOKEN
+  //   npx wrangler secret put REVIEW_KEY
+}
