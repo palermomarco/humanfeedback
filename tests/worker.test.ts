@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildIssue, isAllowedOrigin, parseOrigins, safeEqual, validatePayload } from '../src/worker/issue';
 import worker from '../src/worker/index';
 
@@ -413,5 +413,141 @@ describe('worker fetch handler', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('worker share links', () => {
+  const kvStore = new Map<string, { value: string; ttl?: number }>();
+  const REVIEWS = {
+    get: vi.fn(async (key: string) => kvStore.get(key)?.value ?? null),
+    put: vi.fn(async (key: string, value: string, options?: { expirationTtl?: number }) => {
+      kvStore.set(key, { value, ttl: options?.expirationTtl });
+    }),
+  };
+  const env = {
+    GITHUB_TOKEN: 'tok', REVIEW_KEY: 'secret', GITHUB_REPO: 'owner/site',
+    ALLOWED_ORIGINS: ORIGINS, REVIEWS,
+  };
+
+  beforeEach(() => {
+    kvStore.clear();
+    REVIEWS.get.mockClear();
+    REVIEWS.put.mockClear();
+  });
+
+  function share(body: unknown, headers: Record<string, string> = {}, raw?: string) {
+    return new Request('https://worker.example/share', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Origin': PREVIEW, 'X-Review-Key': 'secret', ...headers },
+      body: raw ?? JSON.stringify(body),
+    });
+  }
+
+  function read(id: string, origin: string | null = PREVIEW) {
+    return new Request(`https://worker.example/r/${id}`, { headers: origin ? { Origin: origin } : {} });
+  }
+
+  async function code(res: Response) {
+    return (await res.json() as { code: string }).code;
+  }
+
+  it('POST /share stores the validated payload for 90 days and returns a 20-char id', async () => {
+    const githubSpy = vi.fn();
+    vi.stubGlobal('fetch', githubSpy);
+    try {
+      const res = await worker.fetch(share(payload({ reviewer: '  Marco  ' })), env);
+      expect(res.status).toBe(201);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PREVIEW);
+      const { id } = await res.json() as { id: string };
+      expect(id).toMatch(/^[a-z2-7]{20}$/);
+      const [key, value, options] = REVIEWS.put.mock.calls[0] as unknown as [string, string, { expirationTtl: number }];
+      expect(key).toBe(`share:${id}`);
+      expect(options.expirationTtl).toBe(90 * 24 * 60 * 60);
+      expect(JSON.parse(value).reviewer).toBe('Marco');
+      expect(githubSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('POST /share needs no GitHub configuration', async () => {
+    const res = await worker.fetch(share(payload()), { ...env, GITHUB_REPO: '', GITHUB_TOKEN: '' });
+    expect(res.status).toBe(201);
+  });
+
+  it('POST /share enforces origin, key, size and validation like POST /', async () => {
+    expect((await worker.fetch(share(payload(), { Origin: 'https://evil.com' }), env)).status).toBe(403);
+    const wrongKey = await worker.fetch(share(payload(), { 'X-Review-Key': 'nope' }), env);
+    expect(wrongKey.status).toBe(401);
+    expect(await code(wrongKey)).toBe('invalid_key');
+    expect((await worker.fetch(share(payload(), { 'X-Review-Key': '' }), { ...env, REVIEW_KEY: '' })).status).toBe(401);
+    const declared = await worker.fetch(share(payload(), { 'Content-Length': String(1024 * 1024 + 1) }), env);
+    expect(declared.status).toBe(413);
+    expect(await code(declared)).toBe('too_large');
+    const big = await worker.fetch(share(null, {}, JSON.stringify({ reviewer: 'x'.repeat(1024 * 1024 + 10) })), env);
+    expect(big.status).toBe(413);
+    const malformed = await worker.fetch(share(null, {}, '{nope'), env);
+    expect(malformed.status).toBe(400);
+    expect(await code(malformed)).toBe('invalid_format');
+    const invalid = await worker.fetch(share({ reviewer: '', revisions: [] }), env);
+    expect(invalid.status).toBe(400);
+    expect(await code(invalid)).toBe('invalid_payload');
+    const many = await worker.fetch(share(payload({ revisions: Array(301).fill(revision()) })), env);
+    expect(many.status).toBe(413);
+    expect(await code(many)).toBe('too_many_revisions');
+    expect(REVIEWS.put).not.toHaveBeenCalled();
+  });
+
+  it('POST /share answers 501 without the REVIEWS binding', async () => {
+    const { REVIEWS: _omit, ...noKv } = env;
+    const res = await worker.fetch(share(payload()), noKv);
+    expect(res.status).toBe(501);
+    expect(await code(res)).toBe('share_unavailable');
+  });
+
+  it('GET /r/<id> returns the stored payload with CORS headers', async () => {
+    const created = await worker.fetch(share(payload()), env);
+    const { id } = await created.json() as { id: string };
+    const res = await worker.fetch(read(id), env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PREVIEW);
+    expect(res.headers.get('Vary')).toBe('Origin');
+    expect(await res.json()).toEqual(payload());
+  });
+
+  it('GET /r/<id> needs no key but rejects disallowed or missing origins', async () => {
+    const created = await worker.fetch(share(payload()), env);
+    const { id } = await created.json() as { id: string };
+    expect((await worker.fetch(read(id, 'https://evil.com'), env)).status).toBe(403);
+    const none = await worker.fetch(read(id, null), env);
+    expect(none.status).toBe(403);
+    expect(await code(none)).toBe('origin_not_allowed');
+  });
+
+  it('GET /r/<id> answers 404 for malformed ids without touching KV, and for missing ones', async () => {
+    for (const bad of ['short', 'A'.repeat(20), 'a'.repeat(21), '1'.repeat(20), `${'a'.repeat(19)}.`]) {
+      const res = await worker.fetch(read(bad), env);
+      expect(res.status).toBe(404);
+      expect(await code(res)).toBe('share_not_found');
+    }
+    expect(REVIEWS.get).not.toHaveBeenCalled();
+    const missing = await worker.fetch(read('a'.repeat(20)), env);
+    expect(missing.status).toBe(404);
+    expect(await code(missing)).toBe('share_not_found');
+    expect(REVIEWS.get).toHaveBeenCalledWith(`share:${'a'.repeat(20)}`);
+  });
+
+  it('GET /r/<id> answers 501 without the binding', async () => {
+    const { REVIEWS: _omit, ...noKv } = env;
+    const res = await worker.fetch(read('a'.repeat(20)), noKv);
+    expect(res.status).toBe(501);
+    expect(await code(res)).toBe('share_unavailable');
+  });
+
+  it('preflight advertises GET and POST', async () => {
+    const res = await worker.fetch(new Request('https://worker.example/share', {
+      method: 'OPTIONS', headers: { Origin: PREVIEW },
+    }), env);
+    expect(res.headers.get('Access-Control-Allow-Methods')).toBe('GET, POST');
   });
 });
