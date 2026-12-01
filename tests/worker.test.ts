@@ -77,6 +77,19 @@ describe('validatePayload', () => {
   });
 });
 
+describe('validatePayload paths', () => {
+  const bad = ['/\t/evil.example', '/\n/evil.example', '/\r/evil.example', '/\\evil.example', '/a\\b', '//evil.example', '///evil.example', '/\u007f', '/a\u0000b'];
+  it.each(bad)('rejects path %j', (path) => {
+    const result = validatePayload(payload({ revisions: [revision({ path })] }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe('invalid_payload');
+  });
+
+  it('accepts a normal path with query and hash', () => {
+    expect(validatePayload(payload({ revisions: [revision({ path: '/guides/page?x=1#top' })] })).ok).toBe(true);
+  });
+});
+
 describe('safeEqual', () => {
   it('compares strings constant-time style', () => {
     expect(safeEqual('abc', 'abc')).toBe(true);
@@ -542,6 +555,21 @@ describe('worker share links', () => {
     const res = await worker.fetch(read('a'.repeat(20)), noKv);
     expect(res.status).toBe(501);
     expect(await code(res)).toBe('share_unavailable');
+  });
+
+  it('GET /r/<id> answers every status with Cache-Control: no-store', async () => {
+    const created = await worker.fetch(share(payload()), env);
+    const { id } = await created.json() as { id: string };
+    const { REVIEWS: _omit, ...noKv } = env;
+    const responses = [
+      await worker.fetch(read(id), env),
+      await worker.fetch(read('a'.repeat(20)), env),
+      await worker.fetch(read('bad'), env),
+      await worker.fetch(read(id, 'https://evil.com'), env),
+      await worker.fetch(read(id), noKv),
+    ];
+    expect(responses.map((res) => res.status)).toEqual([200, 404, 404, 403, 501]);
+    for (const res of responses) expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('preflight advertises GET and POST', async () => {

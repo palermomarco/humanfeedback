@@ -82,7 +82,8 @@ export function validatePayload(body: unknown): Validation {
     if (typeof id !== 'string') return { ok: false, code: 'invalid_payload', error: id.error };
     const path = cleanString(rev.path, LIMITS.path, 'path', false);
     if (typeof path !== 'string') return { ok: false, code: 'invalid_payload', error: path.error };
-    if (!path.startsWith('/')) return { ok: false, code: 'invalid_payload', error: 'Field "path" is invalid' };
+    // One leading slash, no control characters or backslashes: browsers strip tab/CR/LF and read `\` as `/`.
+    if (!/^\/(?!\/)/.test(path) || /[\u0000-\u001f\u007f\\]/.test(path)) return { ok: false, code: 'invalid_payload', error: 'Field "path" is invalid' };
     let selector: string | null = null;
     if (rev.selector !== null && rev.selector !== undefined) {
       const cleaned = cleanString(rev.selector, LIMITS.selector, 'selector', false);

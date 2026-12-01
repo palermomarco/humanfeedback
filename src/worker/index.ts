@@ -71,6 +71,19 @@ function newShareId(): string {
   return Array.from(bytes, (byte) => SHARE_ALPHABET[byte & 31]).join('');
 }
 
+async function readShare(url: URL, origin: string | null, allowed: boolean, env: Env): Promise<Response> {
+  if (!allowed) return fail('origin_not_allowed', 'Origin not allowed', 403);
+  const id = url.pathname.slice(3);
+  if (!SHARE_ID.test(id)) return fail('share_not_found', 'Shared review not found', 404, origin);
+  if (!env.REVIEWS) return fail('share_unavailable', 'Sharing is not enabled', 501, origin);
+  const stored = await env.REVIEWS.get(`share:${id}`);
+  if (stored === null) return fail('share_not_found', 'Shared review not found', 404, origin);
+  return new Response(stored, {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', 'Vary': 'Origin', 'Access-Control-Allow-Origin': origin! },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get('Origin');
@@ -93,16 +106,9 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'GET' && url.pathname.startsWith('/r/')) {
-      if (!allowed) return notAllowed();
-      const id = url.pathname.slice(3);
-      if (!SHARE_ID.test(id)) return fail('share_not_found', 'Shared review not found', 404, origin);
-      if (!env.REVIEWS) return fail('share_unavailable', 'Sharing is not enabled', 501, origin);
-      const stored = await env.REVIEWS.get(`share:${id}`);
-      if (stored === null) return fail('share_not_found', 'Shared review not found', 404, origin);
-      return new Response(stored, {
-        status: 200,
-        headers: { 'Content-Type': 'application/json', 'Vary': 'Origin', 'Access-Control-Allow-Origin': origin! },
-      });
+      const res = await readShare(url, origin, allowed, env);
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
     }
 
     const isShare = url.pathname === '/share';
