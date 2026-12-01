@@ -1,0 +1,26 @@
+{
+  "name": "redline-preview",
+  "version": "0.1.0",
+  "description": "Text-review overlay for static preview sites, with a Cloudflare Worker that opens a GitHub issue.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/palermomarco/redline-preview.git"
+  },
+  "files": ["src", "README.md", "LICENSE"],
+  "exports": {
+    "./overlay": "./src/overlay.js",
+    "./worker": "./src/worker/index.ts",
+    "./worker/issue": "./src/worker/issue.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
