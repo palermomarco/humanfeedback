@@ -262,7 +262,7 @@ describe('worker fetch handler', () => {
       const headers = options.headers as Record<string, string>;
       expect(headers['Authorization']).toBe('Bearer tok');
       expect(headers['X-GitHub-Api-Version']).toBe('2022-11-28');
-      expect(headers['User-Agent']).toBe('redline-preview');
+      expect(headers['User-Agent']).toBe('fixthis');
       const sent = JSON.parse(options.body as string);
       expect(sent.labels).toEqual(['revisione-testi']);
       expect(sent.title).toContain('Revisione testi — Marco');

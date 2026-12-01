@@ -3,12 +3,138 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Review overlay example</title>
+  <title>Pane &amp; Co. — neighbourhood bakery</title>
+  <style>
+    :root {
+      --bg: #faf6ef;
+      --ink: #2a2018;
+      --muted: #6b5d50;
+      --line: #e4dccd;
+      --accent: #9c4a1a;
+      --accent-ink: #ffffff;
+
+      /* fixthis overlay theming: reuse the page palette */
+      --review-accent: var(--accent);
+      --review-accent-ink: var(--accent-ink);
+      --review-ink: var(--ink);
+      --review-line: var(--line);
+      --review-bg: #ffffff;
+      --review-surface: var(--bg);
+      --review-radius: 6px;
+      --review-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    a { color: inherit; }
+    .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1.5rem; }
+    nav { border-bottom: 1px solid var(--line); }
+    nav .wrap { display: flex; align-items: center; justify-content: space-between; padding-top: 1rem; padding-bottom: 1rem; }
+    .brand { font-weight: 700; letter-spacing: 0.01em; text-decoration: none; }
+    nav ul { display: flex; gap: 1.75rem; list-style: none; margin: 0; padding: 0; font-size: 0.95rem; }
+    nav a { text-decoration: none; color: var(--muted); }
+    .hero { padding: 4.5rem 0 4rem; }
+    .hero .wrap { display: grid; grid-template-columns: 1.3fr 1fr; gap: 3rem; align-items: center; }
+    .hero figure { margin: 0; background: #efe6d6; border-radius: 12px; aspect-ratio: 1 / 1; display: grid; place-items: center; }
+    .hero svg { width: 70%; height: auto; }
+    .hero h1 { font-size: clamp(2.25rem, 6vw, 3.75rem); line-height: 1.1; margin: 0 0 1.25rem; max-width: 16ch; letter-spacing: -0.02em; }
+    .hero p { font-size: 1.2rem; color: var(--muted); max-width: 34rem; margin: 0 0 2rem; }
+    .btn { display: inline-block; padding: 0.8rem 1.5rem; background: var(--accent); color: var(--accent-ink); border-radius: 6px; text-decoration: none; font-weight: 600; }
+    section { padding: 4rem 0; border-top: 1px solid var(--line); }
+    section h2 { font-size: 1.5rem; margin: 0 0 2rem; letter-spacing: -0.01em; }
+    .items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+    .items h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+    .items p { margin: 0; color: var(--muted); }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
+    .split h2 { margin-bottom: 0.75rem; }
+    .split p { margin: 0; color: var(--muted); max-width: 22rem; }
+    .hours { list-style: none; margin: 0; padding: 0; }
+    .hours li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+    footer { border-top: 1px solid var(--line); padding: 2rem 0; color: var(--muted); font-size: 0.9rem; }
+    @media (max-width: 40rem) {
+      .items, .hero .wrap, .split { grid-template-columns: 1fr; gap: 2rem; }
+      .hero figure { display: none; }
+      nav ul { gap: 1rem; }
+      .hero { padding: 3rem 0; }
+    }
+  </style>
 </head>
 <body>
-  <h1>Welcome</h1>
-  <p>Click the Review button, then click any text block to edit it in place.</p>
-  <p>Your edits are kept in this browser until you send them.</p>
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="#top">Pane &amp; Co.</a>
+      <ul>
+        <li><a href="#bakes">Our bakes</a></li>
+        <li><a href="#hours">Opening hours</a></li>
+        <li><a href="#visit">Visit</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <header class="hero" id="top">
+    <div class="wrap">
+      <div>
+        <h1>Fresh bread, baked evry morning</h1>
+        <p>A neighbourhood bakery on Mill Lane. We mill our own rye, keep our starter alive, and sell out by noon.</p>
+        <a class="btn" href="#hours">See opening hours</a>
+      </div>
+      <figure aria-hidden="true">
+        <svg viewBox="0 0 200 140" fill="none">
+          <ellipse cx="100" cy="118" rx="82" ry="8" fill="#e0d3bd"/>
+          <path d="M20 90c0-38 36-66 80-66s80 28 80 66c0 12-8 22-20 22H40c-12 0-20-10-20-22z" fill="#c98a4b"/>
+          <path d="M62 52l16 40M100 44l8 46M138 52l-2 40" stroke="#f1d7ae" stroke-width="7" stroke-linecap="round"/>
+        </svg>
+      </figure>
+    </div>
+  </header>
+
+  <section id="bakes">
+    <div class="wrap">
+      <h2>What comes out of the oven</h2>
+      <div class="items">
+        <div>
+          <h3>Country sourdough</h3>
+          <p>A slow, 24-hour ferment. Open crumb, thick crust, a little tang.</p>
+        </div>
+        <div>
+          <h3>Rye and caraway</h3>
+          <p>Dense, dark and sweet, made with flour we mill on site.</p>
+        </div>
+        <div>
+          <h3>Butter croissants</h3>
+          <p>Laminated by hand each night and baked at six.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="hours">
+    <div class="wrap">
+      <div class="split">
+        <div>
+          <h2>Opening hours</h2>
+          <p>Come early for the rye. The croissants rarely last past ten.</p>
+        </div>
+        <ul class="hours">
+          <li>Monday to Friday 7–18</li>
+          <li>Saturday 8–16</li>
+          <li>Sunday 8–13</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer id="visit">
+    <div class="wrap">
+      <p>Pane &amp; Co., 14 Mill Lane. Pop in, or order ahead by phone.</p>
+    </div>
+  </footer>
+
   <script type="module" src="../../src/overlay.js" data-review-endpoint=""></script>
 </body>
 </html>

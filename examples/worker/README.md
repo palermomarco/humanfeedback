@@ -2,7 +2,7 @@
 
 Cloudflare Worker that receives text-review submissions from the preview-site
 overlay (loaded on preview/dev builds only) and opens a GitHub issue.
-`src/index.ts` re-exports the Worker from `redline-preview/worker`; all
+`src/index.ts` re-exports the Worker from `fixthis/worker`; all
 site-specific values live in `wrangler.jsonc`.
 
 ## Prerequisites
@@ -14,7 +14,7 @@ site-specific values live in `wrangler.jsonc`.
 
 ## Deploy
 
-The `redline-preview` package is not on npm yet; `package.json` installs it from GitHub.
+The `fixthis` package is not on npm yet; `package.json` installs it from GitHub.
 Run `npm install` in this folder, edit the `vars` in `wrangler.jsonc`, then:
 
 ```bash

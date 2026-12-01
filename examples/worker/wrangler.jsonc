@@ -1,5 +1,5 @@
 {
-  "name": "redline-preview-worker",
+  "name": "fixthis-worker",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "vars": {

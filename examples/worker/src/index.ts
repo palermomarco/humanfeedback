@@ -1,1 +1,1 @@
-export { default } from 'redline-preview/worker';
+export { default } from 'fixthis/worker';
