@@ -9,6 +9,8 @@ No screenshots with red arrows. No "third paragraph, second line". No forty-mess
 
 ![fixthis demo](docs/demo.gif)
 
+The recording predates the numbered markers and the share-link and agent-prompt buttons.
+
 ## What lands in your repo
 
 This is the issue the demo above produced, with the collapsed raw-JSON block left out.
@@ -70,6 +72,8 @@ Read issue #12 and update the text at each selector. Do not touch anything else.
 
 fixthis does not call any AI itself: it produces an ordinary GitHub issue, so any agent or human that can read an issue can act on it.
 
+No GitHub issue wanted? The panel's **Copy prompt for agent** button puts the whole review on the clipboard as one prompt for a coding agent: the rules, then every change with its page, selector, original text, proposed text and comment. It needs no backend, so it also works when no endpoint is configured.
+
 ## Before / after
 
 | Without fixthis | With fixthis |
@@ -83,7 +87,7 @@ fixthis does not call any AI itself: it produces an ordinary GitHub issue, so an
 
 The package is not on npm yet; it installs from GitHub (`github:palermomarco/fixthis`).
 
-1. **Deploy the Worker** from `examples/worker`. Edit `GITHUB_REPO`, `ALLOWED_ORIGINS` and `SITE_URL` in `wrangler.jsonc` first.
+1. **Deploy the Worker** from `examples/worker`. Edit `GITHUB_REPO`, `ALLOWED_ORIGINS` and `SITE_URL` in `wrangler.jsonc` first. The file also carries a `kv_namespaces` entry with a placeholder id for share links: create the namespace (see `examples/worker/README.md`) or delete that block before deploying.
 
    ```bash
    cd examples/worker
@@ -105,11 +109,21 @@ The package is not on npm yet; it installs from GitHub (`github:palermomarco/fix
    https://your-preview.example.com/?review_key=YOUR_REVIEW_KEY
    ```
 
-To try the overlay with no backend, serve the repo root with any static server and open the demo page in `examples/static-html`. Send shows a message instead of sending, and Download file saves the edits as JSON.
+To try the overlay with no backend, serve the repo root with any static server and open the demo page in `examples/static-html`. Send and Copy share link show a message instead of sending, Download file saves the edits as JSON, and Copy prompt for agent still works.
 
 ```bash
 python3 -m http.server 8000   # then open http://localhost:8000/examples/static-html/
 ```
+
+## What the reviewer sees
+
+- **One button.** The floating button at the bottom left opens and closes review mode. It reads `Review` when closed and `Close review` when open, with the number of pending changes after a dot. Closing removes the panel, the edit box and the markers. Review mode stays on when the reviewer moves to another page of the site in the same tab.
+- **Edit in place.** In review mode any text block can be clicked, rewritten on the page and saved with an optional comment. The panel's list and the button count update at once.
+- **Markers.** Every saved change on the current page gets a small round numbered badge on the top-right corner of its element. The number is the change's position among all changes of that page, page notes included, which is the numbering the GitHub issue uses for that page. Badges are separate elements positioned over the page, so they never touch the site's own markup or styles.
+- **Reopen a change.** Click a badge or a row in the panel's list to reopen that change: the page scrolls to the element and the edit box opens with the comment filled in, ready to edit or delete. A row for another page takes the reviewer to that page and opens the change there. A page note reopens in the note box and saving replaces its text. A row marked "not found on this page" points at an element that no longer exists; clicking it only says so.
+- **Several tabs.** Drafts are shared by every page of the site through the browser's local storage. A change made in one tab appears in the panel of the others.
+- **Copy prompt for agent.** See "Then hand it to your agent" above. If the browser refuses clipboard access, the text appears in a box ready to copy by hand.
+- **Copy share link.** Stores the review on the Worker and copies a link to the current page with `?review=<id>` added. Whoever opens that link, on a page the Worker allows, lands in review mode with the changes loaded, applied to the page and marked. The link carries no review key, and the changes sit in the recipient's own browser until they press Send. It needs the `REVIEWS` binding (below), and the review is kept for 90 days. Anyone who holds the link can read that review, so share it like the preview link itself. Cloudflare KV can take up to about a minute to show a new link in every region.
 
 ## Overlay options
 
@@ -135,6 +149,9 @@ Each option comes from a `data-review-*` attribute on the `<script data-review-e
 | `ISSUE_LABEL` | var | `content-review` | Label put on the issue |
 | `ISSUE_LANG` | var | `en` | `en` or `it` |
 | `GITHUB_API` | var | `https://api.github.com` | Point it at a stub in tests |
+| `REVIEWS` | KV binding | none | Workers KV namespace for share links. Without it `POST /share` and `GET /r/<id>` answer 501 and everything else works |
+
+Routes: `POST /` opens the issue, `POST /share` stores a review (same origin check, review key, size limits and validation) and answers `{ "id": "..." }`, and `GET /r/<id>` returns a stored review to an allowed origin with no key, because the 20-character id is the capability. Share entries expire after 90 days.
 
 ## Theming
 
@@ -169,6 +186,8 @@ The Worker writes the issue in `en` or `it`, set by `ISSUE_LANG`.
 - The Worker fails closed: an unset `REVIEW_KEY`, `GITHUB_REPO`, `GITHUB_TOKEN` or `ALLOWED_ORIGINS` refuses the request.
 - Never load the overlay on production builds. Guard the script tag in your build or CI.
 - The overlay never shows server error text, only localized messages for known error codes.
+- A share link is a capability: anyone holding it can read that review until it expires after 90 days, and reading needs no key. The id is 20 random characters, the Worker still checks the request origin, and it never lists or searches shares.
+- Text from a shared review is applied to the page as text, never as markup, and entries that are malformed or point outside the site are dropped.
 
 ## FAQ
 
@@ -182,11 +201,17 @@ No, as long as you load it on preview builds only. Emit the script tag from a bu
 
 ### Which hosts and frameworks does it work with?
 
-Any page that can load a module script. The backend is one Cloudflare Worker.
+Any page that can load a module script. The backend is one Cloudflare Worker, plus an optional KV namespace if you want share links.
 
 ### Can clients change layout or images?
 
 No. Clients can edit text and add page-level notes. They cannot move, add or remove elements, and they cannot change images.
+
+## Using it from a private repo
+
+The overlay is one self-contained file with no imports, so a site can vendor a copy of `src/overlay.js` into its static assets and load it from there, instead of installing the package in CI. Record the fixthis commit the copy came from, for example in a comment next to it, so you know when to refresh it.
+
+The Worker is deployed from a developer machine with `wrangler deploy`, so its folder can depend on the Git URL (`github:palermomarco/fixthis`) and `npm install` there uses that machine's own Git credentials.
 
 ## Hosted version
 

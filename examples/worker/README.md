@@ -24,6 +24,22 @@ npx wrangler secret put GITHUB_TOKEN
 npx wrangler secret put REVIEW_KEY
 ```
 
+### Optional: share links
+
+The overlay's "Copy share link" button stores the review in a Workers KV
+namespace. Skip this step if you only want GitHub issues, and delete the
+`kv_namespaces` block from `wrangler.jsonc` first: it ships with a placeholder
+id that `wrangler deploy` would reject. Without the binding the share routes
+answer 501.
+
+```bash
+npx wrangler kv namespace create REVIEWS
+```
+
+Paste the id it prints into the `kv_namespaces` entry in `wrangler.jsonc`
+(the file ships with a placeholder id), then deploy again. Shares expire after
+90 days.
+
 Pin the wrangler version your team has vetted (`npx wrangler@<version> ...`).
 Then point the overlay at the deployed URL with
 `data-review-endpoint="https://<worker>.<account>.workers.dev"`.

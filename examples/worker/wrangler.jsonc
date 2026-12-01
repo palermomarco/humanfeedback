@@ -14,7 +14,13 @@
     // issue language: "en" or "it"
     "ISSUE_LANG": "en"
     // "GITHUB_API": "https://api.github.com"  // test stub hook
-  }
+  },
+  // Optional, share links only: a Workers KV namespace. Create it with
+  //   npx wrangler kv namespace create REVIEWS
+  // and paste the id it prints. Delete this block to leave sharing off.
+  "kv_namespaces": [
+    { "binding": "REVIEWS", "id": "00000000000000000000000000000000" }
+  ]
   // Secrets (never put them in this file):
   //   npx wrangler secret put GITHUB_TOKEN
   //   npx wrangler secret put REVIEW_KEY
