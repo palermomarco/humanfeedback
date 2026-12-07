@@ -606,7 +606,8 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     const [m1, m2] = Array.from(uiAll<HTMLElement>('[data-review-marker]'));
     expect(m1.style.left).toBe('289px');
     expect(m1.style.top).toBe('39px');
-    expect(parseFloat(m2.style.left)).toBeLessThanOrEqual(window.innerWidth - 22);
+    // badge (22px in jsdom) plus its 10px touch hit area stays inside the viewport
+    expect(parseFloat(m2.style.left) + 22 + 10).toBeLessThanOrEqual(window.innerWidth);
   });
 
   it('repositions markers when the document resizes', () => {

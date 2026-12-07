@@ -1179,7 +1179,8 @@ function positionMarkers(ctx) {
   for (const { button, el } of ctx.markerItems) {
     const rect = el.getBoundingClientRect();
     const size = button.offsetWidth || 22;
-    const left = Math.min(Math.max(rect.right - size / 2, 2), viewport - size - 2);
+    // 12px from the right edge: the 10px touch hit area around the badge must not widen the page on phones.
+    const left = Math.min(Math.max(rect.right - size / 2, 2), viewport - size - 12);
     button.style.left = `${left - origin.left}px`;
     button.style.top = `${rect.top - size / 2 - origin.top}px`;
   }
