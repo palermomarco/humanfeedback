@@ -1,9 +1,10 @@
 {
-  "name": "fixthis-worker",
+  "name": "humanfeedback-worker",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "vars": {
-    // owner/name of the repo that receives the issues (required)
+    // owner/name of the repo that receives the issues. Set it together with the GITHUB_TOKEN
+    // secret. For a webhook-only setup delete this line.
     "GITHUB_REPO": "owner/site",
     // comma-separated origins; `*` matches one label fragment ([a-z0-9-]+). Empty denies everything.
     "ALLOWED_ORIGINS": "https://example-project--*.web.app,http://localhost:4321",
@@ -22,6 +23,7 @@
     { "binding": "REVIEWS", "id": "00000000000000000000000000000000" }
   ]
   // Secrets (never put them in this file):
-  //   npx wrangler secret put GITHUB_TOKEN
-  //   npx wrangler secret put REVIEW_KEY
+  //   npx wrangler secret put REVIEW_KEY     (required)
+  //   npx wrangler secret put GITHUB_TOKEN   (with GITHUB_REPO)
+  //   npx wrangler secret put WEBHOOK_URL    (an https URL; alone or with GitHub)
 }

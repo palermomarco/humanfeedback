@@ -1,1 +1,1 @@
-export { default } from 'fixthis/worker';
+export { default } from 'humanfeedback/worker';

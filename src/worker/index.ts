@@ -1,6 +1,6 @@
 // Fetch handler: receives review submissions from the preview overlay and opens
 // a GitHub issue and/or posts to a webhook. Standard Web APIs only, so it runs
-// on Workers, Node 18+, Deno and Bun. GITHUB_TOKEN, REVIEW_KEY and WEBHOOK_URL
+// on Workers and Node 20+ (Deno and Bun are untested). GITHUB_TOKEN, REVIEW_KEY and WEBHOOK_URL
 // are secrets (a webhook URL often embeds its own token).
 
 import {
@@ -51,7 +51,7 @@ async function postWebhook(url: string, payload: unknown): Promise<boolean> {
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'fixthis' },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'humanfeedback' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
       redirect: 'error', // a redirect could leave https
@@ -200,7 +200,7 @@ export default {
             'Accept': 'application/vnd.github+json',
             'Content-Type': 'application/json',
             'X-GitHub-Api-Version': '2022-11-28',
-            'User-Agent': 'fixthis',
+            'User-Agent': 'humanfeedback',
           },
           body: JSON.stringify({
             title: issue.title,

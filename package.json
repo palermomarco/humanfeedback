@@ -1,17 +1,38 @@
 {
-  "name": "fixthis",
-  "version": "0.1.0",
-  "description": "Text-review overlay for static preview sites, with a Cloudflare Worker that opens a GitHub issue.",
+  "name": "humanfeedback",
+  "version": "0.2.0",
+  "description": "Clients tap text or images on your site, propose changes, and you get them as an agent-ready prompt, a share link, a GitHub issue or a webhook call.",
   "type": "module",
   "license": "MIT",
-  "repository": "github:palermomarco/fixthis",
+  "repository": "github:palermomarco/humanfeedback",
+  "homepage": "https://github.com/palermomarco/humanfeedback#readme",
+  "bugs": {
+    "url": "https://github.com/palermomarco/humanfeedback/issues"
+  },
+  "keywords": [
+    "feedback",
+    "review",
+    "website",
+    "annotate",
+    "client",
+    "ai-agent",
+    "static-site",
+    "overlay"
+  ],
   "files": [
     "src",
     "dist",
     "README.md",
     "LICENSE"
   ],
+  "sideEffects": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "jsdelivr": "src/overlay.js",
+  "unpkg": "src/overlay.js",
   "exports": {
+    ".": "./src/overlay.js",
     "./overlay": "./src/overlay.js",
     "./worker": {
       "types": "./dist/worker/index.d.ts",

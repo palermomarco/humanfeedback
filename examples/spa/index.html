@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client-rendered page</title>
+  <style>
+    body { font-family: system-ui, sans-serif; line-height: 1.6; margin: 0; color: #222; }
+    nav, main { max-width: 40rem; margin: 0 auto; padding: 1rem 1.5rem; }
+    nav a { margin-right: 1rem; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="./" data-link>Home</a>
+    <a href="menu" data-link>Menu</a>
+    <a href="contact" data-link>Contact</a>
+  </nav>
+  <main id="app"></main>
+
+  <script>
+    // A tiny client-side router. It builds the page with JavaScript, changes the address with
+    // pushState and, like a real framework, re-renders the current route every second.
+    // Run `node examples/spa/serve.mjs` so that /examples/spa/menu also works after a reload.
+    const routes = {
+      '': '<h1>Welcome</h1><p>This page is built in the browser. Open review mode and tap this text.</p>',
+      menu: '<h1>Menu</h1><p>Fresh bread with <b>butter</b>, every morning.</p><p>Coffee is served all day.</p>',
+      contact: '<h1>Contact</h1><p>Write to us any time.</p>',
+    };
+    const base = new URL('./', location.href).pathname;
+    const app = document.getElementById('app');
+    const render = () => {
+      const route = location.pathname.slice(base.length);
+      app.innerHTML = routes[route] ?? '<h1>Not found</h1>';
+    };
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[data-link]');
+      if (!link) return;
+      event.preventDefault();
+      history.pushState(null, '', link.href);
+      render();
+    });
+    addEventListener('popstate', render);
+    setInterval(render, 1000);
+    render();
+  </script>
+  <script type="module" src="../../src/overlay.js"></script>
+</body>
+</html>
