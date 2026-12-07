@@ -837,7 +837,8 @@ button[data-review-marker] { position: absolute; width: 24px; height: 24px; padd
   [data-review-main-panel] [data-review-list] { flex: 1 1 auto; overflow: auto; }
   [data-review-main-panel] > [data-review-head] { grid-column: 1 / -1; grid-row: 1; }
   [data-review-main-panel] [data-review-list] { grid-column: 1; grid-row: 2; }
-  [data-review-controls] { grid-column: 2; grid-row: 2; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 16px; }
+  [data-review-controls] { grid-column: 2; grid-row: 2; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 16px;
+    min-height: 0; overflow: auto; }
   [data-review-note] { grid-column: 1; }
   [data-review-note-wrap] { grid-column: 1; display: grid; gap: 8px; }
   [data-review-controls] > label { grid-column: 1; }
