@@ -9,9 +9,20 @@ const REVIEWS = {
 };
 const env = { ...process.env, REVIEWS };
 
+const MAX_BODY = 1024 * 1024; // the Worker's own limit: never buffer more than it would accept
+
 createServer(async (req, res) => {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) {
+      res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' });
+      res.end(JSON.stringify({ code: 'too_large', error: 'Submission too large' }));
+      return;
+    }
+    chunks.push(chunk);
+  }
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
   const request = new Request(`http://${req.headers.host}${req.url}`, {
     method: req.method,

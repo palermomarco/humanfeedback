@@ -6,6 +6,7 @@ export const STORAGE_KEY = 'review-overlay';
 export const EDITABLE = 'h1,h2,h3,h4,h5,p,li,dt,dd,summary,blockquote,figcaption,th,td,a,button,label';
 // Elements that take a note instead of a text edit.
 export const MEDIA = 'img,video';
+const REVIEWER_MAX = 80; // the Worker's limit for the reviewer name
 
 // UI strings. Flat dot-prefixed keys; `{name}` placeholders. `en` is the default language.
 export const MESSAGES = {
@@ -37,6 +38,8 @@ export const MESSAGES = {
     'status.share_copied': 'Link copied. Paste it to your developer.',
     'status.link_long': 'The link is long and some apps may cut it. "Download file" is a safer alternative.',
     'panel.download': 'Download file',
+    'panel.clear': 'Clear all',
+    'panel.clear_confirm': 'Press again to clear all',
     'panel.stale': 'not found on this page',
     'panel.share': 'Copy share link',
     'panel.copy_prompt': 'Copy prompt for agent',
@@ -52,12 +55,16 @@ export const MESSAGES = {
     'status.no_endpoint': 'Endpoint not configured: use "Download file".',
     'status.sending': 'Sending…',
     'status.sent': 'Thank you, your changes were sent. Reference: ',
-    'status.sent_fallback': 'issue created',
+    'status.sent_plain': 'Thank you, your changes were sent.',
     'status.prompt_copied': 'Prompt copied.',
     'status.copy_manual': 'Copy the selected text.',
     'status.link_copied': 'Link copied: ',
-    'status.shared_loaded': '{n} changes loaded from the shared link.',
+    'status.shared_loaded': '{n} changes loaded from the shared link. The page now shows the proposed text, not the published text.',
     'error.send_failed': 'Sending failed.',
+    'error.timeout': 'The server took too long to answer. Try again.',
+    'error.network': 'No connection to the server. Check your connection and try again.',
+    'error.webhook_failed': 'The review could not be delivered. Try again later.',
+    'error.shared_too_many': 'This shared review would take you over 300 changes in total, so nothing was loaded.',
     'error.origin_not_allowed': 'This page is not allowed to send revisions.',
     'error.invalid_key': "This link can't send the review. Ask for a new review link. Your changes are saved on this device.",
     'error.too_large': 'Submission too large.',
@@ -98,6 +105,8 @@ export const MESSAGES = {
     'status.share_copied': 'Link copiato. Incollalo e mandalo allo sviluppatore.',
     'status.link_long': 'Il link è lungo e alcune app potrebbero tagliarlo. "Scarica file" è più sicuro.',
     'panel.download': 'Scarica file',
+    'panel.clear': 'Cancella tutto',
+    'panel.clear_confirm': 'Premi ancora per cancellare tutto',
     'panel.stale': 'non trovato in questa pagina',
     'panel.share': 'Copia link da condividere',
     'panel.copy_prompt': "Copia prompt per l'agente",
@@ -110,24 +119,28 @@ export const MESSAGES = {
     'edit.delete': 'Elimina modifica',
     'edit.open_link': 'Apri link',
     'status.nothing': 'Nessuna modifica da inviare.',
-    'status.no_endpoint': 'Endpoint non configurato: usare "Scarica file".',
+    'status.no_endpoint': 'Endpoint non configurato: usa "Scarica file".',
     'status.sending': 'Invio in corso…',
-    'status.sent': 'Grazie, le modifiche sono state inviate. Riferimento: ',
-    'status.sent_fallback': 'issue creata',
+    'status.sent': 'Grazie, le tue modifiche sono state inviate. Riferimento: ',
+    'status.sent_plain': 'Grazie, le tue modifiche sono state inviate.',
     'status.prompt_copied': 'Prompt copiato.',
-    'status.copy_manual': 'Copiare il testo selezionato.',
+    'status.copy_manual': 'Copia il testo selezionato.',
     'status.link_copied': 'Link copiato: ',
-    'status.shared_loaded': '{n} modifiche caricate dal link condiviso.',
+    'status.shared_loaded': '{n} modifiche caricate dal link condiviso. La pagina mostra il testo proposto, non quello pubblicato.',
     'error.send_failed': 'Invio non riuscito.',
-    'error.origin_not_allowed': 'Origine non consentita',
-    'error.invalid_key': "Questo link non può inviare la revisione. Chiedete un nuovo link di revisione. Le modifiche restano salvate su questo dispositivo.",
-    'error.too_large': 'Invio troppo grande',
-    'error.invalid_format': 'Formato non valido',
-    'error.invalid_payload': 'Dati non validi',
-    'error.too_many_revisions': 'Troppe modifiche in un solo invio',
-    'error.upstream_failed': 'Invio non riuscito, riprovate più tardi',
-    'error.misconfigured': 'Servizio di revisione non configurato',
-    'error.not_found': 'Servizio di revisione non trovato',
+    'error.timeout': 'Il server ha impiegato troppo a rispondere. Riprova.',
+    'error.network': 'Nessuna connessione al server. Controlla la connessione e riprova.',
+    'error.webhook_failed': 'La revisione non è stata consegnata. Riprova più tardi.',
+    'error.shared_too_many': 'Questa revisione condivisa porterebbe a più di 300 modifiche in totale, quindi non è stato caricato nulla.',
+    'error.origin_not_allowed': 'Origine non consentita.',
+    'error.invalid_key': "Questo link non può inviare la revisione. Chiedi un nuovo link di revisione. Le modifiche restano salvate su questo dispositivo.",
+    'error.too_large': 'Invio troppo grande.',
+    'error.invalid_format': 'Formato non valido.',
+    'error.invalid_payload': 'Dati non validi.',
+    'error.too_many_revisions': 'Troppe modifiche in un solo invio.',
+    'error.upstream_failed': 'Invio non riuscito, riprova più tardi.',
+    'error.misconfigured': 'Servizio di revisione non configurato.',
+    'error.not_found': 'Servizio di revisione non trovato.',
     'error.share_unavailable': 'La condivisione non è attiva su questo sito.',
     'error.share_not_found': 'Questo link condiviso è scaduto o non esiste.',
   },
@@ -175,6 +188,17 @@ export function cssPath(el) {
   return steps.join(' > ');
 }
 
+// The exact grammar cssPath emits: `#id` or `body` first, then `tag:nth-of-type(n)` steps joined by " > ".
+// A selector that is not of this shape never came from a click, so it is never resolved.
+const CSS_IDENT = String.raw`(?:[\w\u0080-\uffff-]|\\[0-9a-fA-F]{1,6} |\\[^\n\r\f0-9a-fA-F])+`; // CSS.escape output
+const CSS_STEP = String.raw` > [a-z][a-z0-9_-]*:nth-of-type\([1-9][0-9]{0,3}\)`;
+const CSS_PATH = new RegExp(`^(?:#${CSS_IDENT}(?:${CSS_STEP}){0,63}|body(?:${CSS_STEP}){1,63})$`);
+const SELECTOR_MAX = 500;
+
+export function isCssPathSelector(selector) {
+  return typeof selector === 'string' && selector.length <= SELECTOR_MAX && CSS_PATH.test(selector);
+}
+
 export function sectionOf(el) {
   if (/^H[1-3]$/.test(el.tagName)) return textOf(el).slice(0, 80);
   // Nearest preceding h1-h3 in document order.
@@ -194,7 +218,7 @@ export function readStore(storage, key = STORAGE_KEY) {
   try {
     const value = JSON.parse(storage.getItem(key));
     return {
-      reviewer: typeof value?.reviewer === 'string' ? value.reviewer : '',
+      reviewer: typeof value?.reviewer === 'string' ? value.reviewer.slice(0, REVIEWER_MAX) : '',
       key: typeof value?.key === 'string' ? value.key : '',
       revisions: Array.isArray(value?.revisions) ? value.revisions.map(cleanRevision).filter(Boolean) : [],
     };
@@ -217,7 +241,7 @@ function takeParam(win, param) {
   const value = url.searchParams.get(param);
   if (!value) return null;
   url.searchParams.delete(param);
-  win.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  win.history.replaceState(win.history.state, '', url.pathname + url.search + url.hash);
   return value;
 }
 
@@ -237,41 +261,59 @@ function remember(el) {
   if (!originalHtml.has(el)) originalHtml.set(el, { html: el.innerHTML, text: textOf(el) });
 }
 
-// Put an element back to its load-time markup and clear its edited state.
+// Put an element back to its load-time markup and clear its edited state. It writes only when the
+// markup differs: rewriting identical markup would still replace the page's own nodes.
 function restoreOriginal(el) {
   const saved = originalHtml.get(el);
-  if (saved) el.innerHTML = saved.html;
+  if (saved && el.innerHTML !== saved.html) el.innerHTML = saved.html;
   el.removeAttribute('data-review-edited');
 }
 
-// The element a stored selector points at, or null: stored and shared selectors may be invalid or
-// reach the overlay's own UI, which is never a target.
-function resolve(doc, selector) {
-  if (!selector) return null;
-  try {
-    return Array.from(doc.querySelectorAll(selector)).find((el) => !el.closest('[data-review-ui]')) ?? null;
-  } catch { return null; }
+// Review mode off (or the overlay gone): every element the overlay changed shows its published markup again.
+function restoreApplied(doc, except = null) {
+  doc.querySelectorAll('[data-review-edited]').forEach((el) => { if (el !== except) restoreOriginal(el); });
 }
+
+// Never a target, nor anything inside them (html and body are excluded by the checks in isTarget).
+const NEVER_TARGET = 'head,script,style,title,noscript,template';
 
 // A comment-only revision on an element with no text (an image or video): the Worker's "element note".
 export const isElementNote = (rev) => Boolean(rev.selector) && !rev.original && !rev.proposed;
 
-// Put saved edits for this page on screen. Safe to run again at any time (a framework re-render, a
-// route change): it writes to the DOM only where the text is not already right, which also keeps it
-// from re-triggering the MutationObserver that calls it. Elements whose text is neither the stored
-// original nor the proposed text were changed elsewhere and are left alone.
-export function applyRevisions(doc, state) {
+// The one rule for what a revision may touch: what a reviewer can click (EDITABLE for text, MEDIA for a
+// note), inside <body>, never the page's structure or the overlay's own UI.
+export function isTarget(doc, el, note) {
+  if (!el || el.nodeType !== 1 || !el.matches(note ? MEDIA : EDITABLE)) return false;
+  return el !== doc.body && el !== doc.documentElement && Boolean(doc.body?.contains(el))
+    && !el.closest(`${NEVER_TARGET},[data-review-ui]`);
+}
+
+// The element a revision points at, or null (the row is then shown as stale and nothing is touched).
+function resolveTarget(doc, rev) {
+  if (!isCssPathSelector(rev.selector)) return null;
+  const note = isElementNote(rev);
+  try {
+    return Array.from(doc.querySelectorAll(rev.selector)).find((el) => isTarget(doc, el, note)) ?? null;
+  } catch { return null; }
+}
+
+// Put saved edits for this page on screen. Callers run it only while review mode is on. Safe to run
+// again at any time (a framework re-render, a route change): it writes to the DOM only where the text is
+// not already right, which also keeps it from re-triggering the MutationObserver that calls it. Elements
+// whose text is neither the stored original nor the proposed text were changed elsewhere and are left
+// alone. `except` is the element being edited right now: never touched.
+export function applyRevisions(doc, state, except = null) {
   const applied = [];
   const here = win_path(doc);
   for (const rev of state.revisions) {
     if (rev.path !== here || !rev.selector) continue;
-    const el = resolve(doc, rev.selector);
-    if (!el) continue;
+    const el = resolveTarget(doc, rev);
+    if (!el || el === except) continue;
     if (!isElementNote(rev)) {
       const now = textOf(el);
       const proposed = normalize(rev.proposed);
       if (now !== proposed) {
-        if (now !== rev.original) continue;
+        if (now !== rev.original) { el.removeAttribute('data-review-edited'); continue; }
         // Only the untouched markup is worth remembering: after a re-render the edit is what is on screen.
         remember(el);
         el.textContent = rev.proposed;
@@ -347,19 +389,26 @@ export function buildPayload(state, anonymous = state.reviewer) {
   return { reviewer: state.reviewer?.trim() ? state.reviewer : anonymous, revisions: state.revisions };
 }
 
+const FETCH_TIMEOUT_MS = 20000;
+
+// fetch with a deadline, so a server that never answers cannot leave the Send button disabled. No answer
+// at all (offline, blocked, timed out) is thrown as `network` (and `timeout`): lets the caller tell it from a refusal.
+async function guardedFetch(fetchImpl, url, init = {}) {
+  const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(FETCH_TIMEOUT_MS) : undefined;
+  try {
+    return await fetchImpl(url, signal ? { ...init, signal } : init);
+  } catch (cause) {
+    throw Object.assign(new Error('Network error', { cause }), { network: true, timeout: cause?.name === 'TimeoutError' });
+  }
+}
+
 // POST the payload to `url`. Returns the parsed body on 201, throws an Error carrying `status` and `code` otherwise.
 async function postPayload(url, state, fetchImpl, anonymous) {
-  let response;
-  try {
-    response = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Review-Key': state.key },
-      body: JSON.stringify(buildPayload(state, anonymous)),
-    });
-  } catch (cause) {
-    // No answer at all (offline, blocked): lets the caller tell it from a refusal.
-    throw Object.assign(new Error('Network error', { cause }), { network: true });
-  }
+  const response = await guardedFetch(fetchImpl, url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Review-Key': state.key },
+    body: JSON.stringify(buildPayload(state, anonymous)),
+  });
   let data = null;
   try { data = await response.json(); } catch { data = null; }
   if (response.status === 201) return data ?? {};
@@ -392,6 +441,7 @@ export function numberOf(state, rev) {
 }
 
 const MAX_SHARED = 300;
+const CONFIRM_MS = 4000;
 // The Worker's LIMITS (src/worker/issue.ts): an entry over one of them would fail the whole Send.
 const FIELD_MAX = { section: 200, tag: 20, pageTitle: 200, original: 5000, proposed: 5000, comment: 2000 };
 const PROBE_ORIGIN = 'https://review.invalid';
@@ -404,36 +454,42 @@ function safePath(path) {
   try { return new URL(path, PROBE_ORIGIN).origin === PROBE_ORIGIN; } catch { return false; }
 }
 
-// Validate one revision from storage or from a shared review; null when it is unusable.
+// Validate one revision from storage or from a shared review; null when it is unusable. Values are
+// stored trimmed: the limits are checked on the trimmed text, so that is the text that is kept.
 function cleanRevision(raw) {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  if (typeof raw.id !== 'string' || !raw.id.trim() || raw.id.trim().length > 60) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  if (!id || id.length > 60) return null;
   if (!safePath(raw.path)) return null;
-  if (raw.selector !== null && (typeof raw.selector !== 'string' || !raw.selector.trim() || raw.selector.trim().length > 500)) return null;
-  const rev = { id: raw.id, path: raw.path, selector: raw.selector };
+  let selector = null;
+  if (raw.selector !== null) {
+    selector = typeof raw.selector === 'string' ? raw.selector.trim() : '';
+    if (!isCssPathSelector(selector)) return null;
+  }
+  const rev = { id, path: raw.path.trim(), selector };
   for (const [field, max] of Object.entries(FIELD_MAX)) {
     const value = raw[field] ?? '';
     if (typeof value !== 'string' || value.trim().length > max) return null;
-    rev[field] = value;
+    rev[field] = value.trim();
   }
   rev.ts = Number.isFinite(raw.ts) ? raw.ts : Date.now();
   return rev;
 }
 
-// Merge a shared review into `state` (reviewer and key are never touched). Returns how many revisions were merged.
+// Merge a shared review into `state` (reviewer and key are never touched). Returns how many revisions were
+// merged. The cap is on the stored total: a review that would go past it is refused whole.
 export function mergeShared(state, payload) {
   if (typeof payload !== 'object' || payload === null || !Array.isArray(payload.revisions)) return 0;
-  let merged = 0;
-  for (const raw of payload.revisions) {
-    if (merged >= MAX_SHARED) break;
-    const rev = cleanRevision(raw);
-    if (!rev) continue;
+  const incoming = payload.revisions.map(cleanRevision).filter(Boolean);
+  const ids = new Set(state.revisions.map((rev) => rev.id));
+  for (const rev of incoming) ids.add(rev.id);
+  if (ids.size > MAX_SHARED) throw shareError('shared_too_many');
+  for (const rev of incoming) {
     const at = state.revisions.findIndex((local) => local.id === rev.id);
     if (at >= 0) state.revisions[at] = rev;
     else state.revisions.push(rev);
-    merged += 1;
   }
-  return merged;
+  return incoming.length;
 }
 
 // Share links without a server: the review rides in the URL fragment, which browsers never send.
@@ -524,7 +580,7 @@ function takeFragment(win) {
   if (at < 0) return null;
   const [taken] = parts.splice(at, 1);
   url.hash = parts.filter(Boolean).join('&');
-  win.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  win.history.replaceState(win.history.state, '', url.pathname + url.search + url.hash);
   return taken.slice('review='.length);
 }
 
@@ -601,13 +657,15 @@ export function buildPrompt(state, origin, doc) {
     .replace('{count}', () => String(state.revisions.length))];
   for (const [path, revs] of pages) {
     const title = flatMax(revs.find((rev) => rev.pageTitle)?.pageTitle, 200);
-    blocks.push(`## ${flatMax(path, 200)}${title ? ` — ${title}` : ''}`);
+    // Page text, not prompt structure: quoted like the selectors, so it cannot pose as a heading or a rule.
+    blocks.push(`## ${inlineCode(flatMax(path, 200))}${title ? ` — ${inlineCode(title)}` : ''}`);
     for (const rev of revs) {
-      const lines = [`### ${numberOf(state, rev)}. ${flatMax(rev.section, 200) || (rev.selector ? '' : 'Page note')}`.trimEnd()];
+      const section = flatMax(rev.section, 200);
+      const lines = [`### ${numberOf(state, rev)}. ${section ? inlineCode(section) : (rev.selector ? '' : 'Page note')}`.trimEnd()];
       if (rev.selector) {
         lines.push(`Selector: ${inlineCode(rev.selector)} (${flat(rev.tag) || 'n/a'})`);
         if (isElementNote(rev)) {
-          const el = doc && rev.path === win_path(doc) ? resolve(doc, rev.selector) : null;
+          const el = doc && rev.path === win_path(doc) ? resolveTarget(doc, rev) : null;
           const info = el ? mediaInfo(el) : null;
           if (info?.alt) lines.push(`Alt text: ${inlineCode(info.alt)}`);
           if (info?.file) lines.push(`Source file: ${inlineCode(info.file)}`);
@@ -659,7 +717,8 @@ const PAGE_STYLES = `
     outline: 1px dashed color-mix(in srgb, ${V.accent} 50%, transparent); outline-offset: 2px; }
 }
 html body > [data-review-host], html body > [data-review-spacer] { display: block !important; position: static !important;
-  width: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; flex: none !important; }
+  width: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; flex: 0 0 auto !important;
+  grid-column: 1 / -1 !important; }
 html body > [data-review-host] { height: 0 !important; }
 html body > [data-review-spacer] { pointer-events: none !important; }
 `;
@@ -876,7 +935,7 @@ function endEdit(ctx, settled = false) {
   if (settled || !el.isConnected) return;
   const saved = ctx.state.revisions.some((rev) => rev.path === path && rev.selector === cssPath(el));
   if (media) { if (!saved) el.removeAttribute('data-review-edited'); } // its markup was never touched
-  else if (saved) el.innerHTML = snapshot;
+  else if (saved) { if (el.innerHTML !== snapshot) el.innerHTML = snapshot; } // untouched text: no write
   else restoreOriginal(el);
 }
 
@@ -900,8 +959,9 @@ function followableLink(win, el) {
 // required-comment note: its markup is never made editable, so nothing has to be restored.
 function openEditPanel(ctx, el) {
   const { doc, state, persist, refresh, cfg, root } = ctx;
-  endEdit(ctx);
   const media = el.matches(MEDIA);
+  if (!isTarget(doc, el, media)) return;
+  endEdit(ctx);
   if (!media) remember(el);
   const path = win_path(doc);
   const selector = cssPath(el);
@@ -1028,7 +1088,7 @@ function openRevision(ctx, rev) {
     return;
   }
   if (!rev.selector) { openNote(ctx, rev); return; }
-  const el = resolve(doc, rev.selector);
+  const el = resolveTarget(doc, rev);
   if (!el) { setStatus(ctx, cfg.tr('panel.stale')); return; }
   el.scrollIntoView?.({ block: 'center' });
   openEditPanel(ctx, el);
@@ -1076,8 +1136,10 @@ function openNote(ctx, rev) {
 // Re-render the revision list only, so the inputs around it keep their value and focus.
 function renderList(ctx) {
   const { doc, state, cfg } = ctx;
-  const box = mainPanel(ctx)?.querySelector('[data-review-list]');
+  const panel = mainPanel(ctx);
+  const box = panel?.querySelector('[data-review-list]');
   if (!box) return;
+  panel.querySelector('[data-review-clear]').hidden = !state.revisions.length;
   const here = win_path(doc);
   const groups = new Map();
   for (const rev of state.revisions) {
@@ -1085,7 +1147,7 @@ function renderList(ctx) {
     groups.get(rev.path).push(rev);
   }
   const row = (rev) => {
-    const el = rev.selector && rev.path === here ? resolve(doc, rev.selector) : null;
+    const el = rev.selector && rev.path === here ? resolveTarget(doc, rev) : null;
     const stale = Boolean(rev.selector) && rev.path === here && !el;
     // A heading's section is its own old text: show the proposed text once instead of "Fresh bread — Fresh bread".
     const section = normalize(rev.section);
@@ -1109,15 +1171,16 @@ function renderList(ctx) {
 
 function positionMarkers(ctx) {
   const { doc, win } = ctx;
-  const sx = win.scrollX ?? win.pageXOffset ?? 0;
-  const sy = win.scrollY ?? win.pageYOffset ?? 0;
   const viewport = doc.documentElement.clientWidth || win.innerWidth || 0;
+  // The layer sits in the page's own coordinate space: a positioned or offset <body> moves its origin,
+  // so offsets are measured from the layer itself instead of assuming the document corner.
+  const origin = ctx.markerBox?.getBoundingClientRect() ?? { left: 0, top: 0 };
   for (const { button, el } of ctx.markerItems) {
     const rect = el.getBoundingClientRect();
     const size = button.offsetWidth || 22;
-    const left = Math.min(Math.max(rect.right + sx - size / 2, sx + 2), sx + viewport - size - 2);
-    button.style.left = `${left}px`;
-    button.style.top = `${rect.top + sy - size / 2}px`;
+    const left = Math.min(Math.max(rect.right - size / 2, 2), viewport - size - 2);
+    button.style.left = `${left - origin.left}px`;
+    button.style.top = `${rect.top - size / 2 - origin.top}px`;
   }
 }
 
@@ -1126,17 +1189,19 @@ function renderMarkers(ctx) {
   const { doc, state, cfg, root } = ctx;
   let box = root.querySelector('[data-review-markers]');
   ctx.markerItems = [];
-  if (!ctx.isOn()) { box?.remove(); return; }
+  ctx.markerBox = box;
+  if (!ctx.isOn()) { box?.remove(); ctx.markerBox = null; return; }
   if (!box) {
     box = doc.createElement('div');
     box.setAttribute('data-review-markers', '');
     root.appendChild(box);
   }
+  ctx.markerBox = box;
   box.replaceChildren();
   const here = win_path(doc);
   for (const rev of state.revisions) {
     if (rev.path !== here || !rev.selector) continue;
-    const el = resolve(doc, rev.selector);
+    const el = resolveTarget(doc, rev);
     if (!el) continue;
     const n = numberOf(state, rev);
     const button = doc.createElement('button');
@@ -1156,14 +1221,14 @@ function renderMarkers(ctx) {
 function pageSignature(ctx) {
   const here = win_path(ctx.doc);
   return ctx.state.revisions.filter((rev) => rev.path === here && rev.selector)
-    .map((rev) => `${rev.id}${resolve(ctx.doc, rev.selector) ? '+' : '-'}`).join();
+    .map((rev) => `${rev.id}${resolveTarget(ctx.doc, rev) ? '+' : '-'}`).join();
 }
 
 // The page's own text or markup changed under us (a framework re-render, a route change).
 function syncPage(ctx) {
-  const { doc, state } = ctx;
-  applyRevisions(doc, state);
-  const moved = ctx.markerItems.some((item) => resolve(doc, item.rev.selector) !== item.el);
+  const { doc } = ctx;
+  ctx.apply();
+  const moved = ctx.markerItems.some((item) => resolveTarget(doc, item.rev) !== item.el);
   if (moved || pageSignature(ctx) !== ctx.signature) ctx.refresh();
   else positionMarkers(ctx);
 }
@@ -1234,8 +1299,7 @@ async function fragmentLink(ctx) {
   const encoded = await encodeShare(buildPayload(state, cfg.tr('panel.anonymous')), win);
   const url = new URL(win.location.href);
   for (const param of [cfg.keyParam, 'review_key', 'review']) url.searchParams.delete(param);
-  const others = url.hash.slice(1).split('&').filter((part) => part && !part.startsWith('review='));
-  url.hash = [...others, `review=${encoded}`].join('&');
+  url.hash = `review=${encoded}`; // nothing else from the current fragment rides along
   return url.toString();
 }
 
@@ -1291,18 +1355,29 @@ function send(ctx) {
   const { doc, win, state, cfg } = ctx;
   if (!cfg.endpoint) return shareReview(ctx);
   return runGuarded(ctx, ctx.sendButton, async () => {
+    // What this request carries: edits saved while it is in flight (new id, or a newer ts) are not in it.
+    const sent = new Map(state.revisions.map((rev) => [rev.id, rev.ts]));
     const data = await sendRevisions(cfg.endpoint, state, win.fetch.bind(win), cfg.tr('panel.anonymous'));
-    state.revisions = [];
-    // The page shows the deployed text again, so the next edit cites it.
-    doc.querySelectorAll('[data-review-edited]').forEach((el) => { if (el !== ctx.edit?.el) restoreOriginal(el); });
+    const gone = state.revisions.filter((rev) => sent.get(rev.id) === rev.ts);
+    state.revisions = state.revisions.filter((rev) => !gone.includes(rev));
+    // The page shows the deployed text again for what was sent, so the next edit cites it.
+    const here = win_path(doc);
+    for (const rev of gone) {
+      const el = rev.selector && rev.path === here ? resolveTarget(doc, rev) : null;
+      if (el && el !== ctx.edit?.el) restoreOriginal(el);
+    }
     ctx.persist();
-    ctx.setOn(false); // also ends a half-finished edit, which then restores its element
+    if (state.revisions.length) ctx.refresh();
+    else ctx.setOn(false); // also ends a half-finished edit, which then restores its element
     if (ctx.disposed) return;
-    setStatus(ctx, cfg.tr('status.sent'));
     // Only an http(s) URL becomes a link: the Worker's answer is data, not markup.
-    if (/^https?:\/\//i.test(data.url ?? '')) ctx.status.appendChild(linkTo(ctx, data.url, data.url));
-    else ctx.status.append(cfg.tr('status.sent_fallback'));
-    ctx.fab.focus?.(); // the Send button just disappeared
+    if (/^https?:\/\//i.test(data.url ?? '')) {
+      setStatus(ctx, cfg.tr('status.sent'));
+      ctx.status.appendChild(linkTo(ctx, data.url, data.url));
+    } else {
+      setStatus(ctx, cfg.tr('status.sent_plain')); // a webhook-only setup has no issue to point at
+    }
+    if (!state.revisions.length) ctx.fab.focus?.(); // the Send button just disappeared
   });
 }
 
@@ -1343,11 +1418,12 @@ function renderMainPanel(ctx) {
     <div data-review-list></div>
     <div data-review-controls>
       <button type="button" data-review-note data-review-quiet>${escapeHtml(cfg.tr('panel.note'))}</button>
-      <label>${escapeHtml(cfg.tr('panel.reviewer'))}<input type="text" data-review-reviewer autocomplete="name" value="${escapeHtml(state.reviewer)}" /></label>
+      <label>${escapeHtml(cfg.tr('panel.reviewer'))}<input type="text" data-review-reviewer autocomplete="name" maxlength="${REVIEWER_MAX}" value="${escapeHtml(state.reviewer)}" /></label>
       <div data-review-panel-actions>
         <button type="button" data-review-share data-review-quiet>${escapeHtml(cfg.tr('panel.share'))}</button>
         <button type="button" data-review-copy-prompt data-review-quiet>${escapeHtml(cfg.tr('panel.copy_prompt'))}</button>
         <button type="button" data-review-download data-review-quiet>${escapeHtml(cfg.tr('panel.download'))}</button>
+        <button type="button" data-review-clear data-review-quiet hidden>${escapeHtml(cfg.tr('panel.clear'))}</button>
       </div>
     </div>
     </div>`;
@@ -1370,7 +1446,7 @@ function renderMainPanel(ctx) {
       const removed = state.revisions.find((r) => r.id === del.dataset.reviewDel);
       state.revisions = state.revisions.filter((r) => r !== removed);
       if (removed?.path === win_path(doc) && removed.selector) {
-        const el = resolve(doc, removed.selector);
+        const el = resolveTarget(doc, removed);
         if (el) restoreOriginal(el);
       }
       persist();
@@ -1396,6 +1472,28 @@ function renderMainPanel(ctx) {
     });
   }, { endpoint: false, busy: Boolean(cfg.endpoint) }));
 
+  // Asks again in place: the first press arms it for a few seconds, the second one clears.
+  const clear = panel.querySelector('[data-review-clear]');
+  let armed = null;
+  const disarm = () => {
+    win.clearTimeout(armed);
+    armed = null;
+    clear.textContent = cfg.tr('panel.clear');
+  };
+  clear.addEventListener('click', () => {
+    if (armed === null) {
+      clear.textContent = cfg.tr('panel.clear_confirm');
+      armed = win.setTimeout(disarm, CONFIRM_MS);
+      return;
+    }
+    disarm();
+    endEdit(ctx);
+    state.revisions = [];
+    restoreApplied(doc);
+    persist();
+    refresh();
+  });
+
   panel.querySelector('[data-review-copy-prompt]').addEventListener('click', async () => {
     if (!state.revisions.length) { setStatus(ctx, cfg.tr('status.nothing')); return; }
     await copyOrFallback(ctx, buildPrompt(state, win.location.origin, doc), () => {
@@ -1407,7 +1505,7 @@ function renderMainPanel(ctx) {
 // Localized text for a send failure. Server text is never shown; unknown codes fall back to the generic message.
 // A 401 always means the link's key is missing or wrong, whatever code the Worker attached.
 function errorText(cfg, error) {
-  const code = error?.status === 401 ? 'invalid_key' : error?.code;
+  const code = error?.status === 401 ? 'invalid_key' : error?.timeout ? 'timeout' : error?.network ? 'network' : error?.code;
   const key = `error.${code}`;
   return cfg.tr(code && Object.hasOwn(cfg.messages, key) ? key : 'error.send_failed');
 }
@@ -1422,8 +1520,8 @@ function mergeLoaded(ctx, data) {
   if (!merged) throw Object.assign(new Error('Nothing valid'), { code: 'invalid_payload' });
   if (ctx.disposed) return;
   ctx.persist();
-  applyRevisions(ctx.doc, ctx.state);
-  ctx.refresh();
+  // The status says the page shows proposed text, so review mode must be on.
+  if (ctx.isOn()) { ctx.apply(); ctx.refresh(); } else ctx.setOn(true);
   setStatus(ctx, ctx.cfg.tr('status.shared_loaded', { n: merged }));
 }
 
@@ -1432,7 +1530,7 @@ async function loadShared(ctx, id) {
   const { win, cfg } = ctx;
   if (!cfg.endpoint) { setStatus(ctx, cfg.tr('status.no_endpoint')); return; }
   try {
-    const response = await win.fetch(`${trimSlashes(cfg.endpoint)}/r/${encodeURIComponent(id)}`);
+    const response = await guardedFetch(win.fetch.bind(win), `${trimSlashes(cfg.endpoint)}/r/${encodeURIComponent(id)}`);
     let data = null;
     try { data = await response.json(); } catch { data = null; }
     if (response.status !== 200) {
@@ -1510,7 +1608,6 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   const fragment = takeFragment(win);
   const persist = () => { try { writeStore(local(), state, cfg.storageKey); } catch { /* not persisted */ } };
   if (hadKey) persist();
-  applyRevisions(doc, state);
 
   const host = doc.createElement('div');
   host.setAttribute('data-review-ui', '');
@@ -1546,7 +1643,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
 
   // Room after the page's last element for the whole dock (bar and the sheet row above it), so the footer
   // text can still be scrolled clear of both and tapped.
-  // shortcut: a plain block at the end of <body>; a flex or grid body lays it out as an item, switch to padding then.
+  // shortcut: a block at the end of <body>, kept out of flex and grid sizing by PAGE_STYLES; switch to padding if a layout still counts it.
   const spacer = doc.createElement('div');
   spacer.setAttribute('data-review-ui', '');
   spacer.setAttribute('data-review-spacer', '');
@@ -1559,6 +1656,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     markerItems: [], disposed: false, edit: null, path: win_path(doc), signature: '',
     isOn: () => doc.documentElement.classList.contains('review-on'),
   };
+  // Proposed text is on the page only while review mode is on, and never on the element being edited.
+  ctx.apply = () => { if (ctx.isOn()) applyRevisions(doc, state, ctx.edit?.el); };
   const syncSpacer = () => {
     const height = dock.offsetHeight;
     if (!height && ctx.edit) return; // the phone dock is hidden while an edit is open: keep the room, do not shift the page
@@ -1582,11 +1681,13 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     fab.setAttribute('aria-expanded', String(on));
     if (on) {
       session('set', onKey, '1');
+      ctx.apply();
       if (!mainPanel(ctx)) renderMainPanel(ctx);
     } else {
       session('remove', onKey);
       root.querySelectorAll('[data-review-main-panel]').forEach((panel) => panel.remove());
       endEdit(ctx);
+      restoreApplied(doc);
     }
     ctx.refresh();
   };
@@ -1619,7 +1720,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   const onStorage = (event) => {
     if (event.key && event.key !== cfg.storageKey) return;
     Object.assign(state, readStore(local(), cfg.storageKey));
-    applyRevisions(doc, state);
+    ctx.apply();
     ctx.refresh();
   };
   win.addEventListener('storage', onStorage);
@@ -1683,6 +1784,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     observer?.disconnect();
     mutations?.disconnect();
     if (frame !== null) (viaFrame ? win.cancelAnimationFrame(frame) : win.clearTimeout(frame));
+    restoreApplied(doc);
     host.remove();
     spacer.remove();
     removeShadowStyles();
@@ -1707,4 +1809,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   return cleanup;
 }
 
-if (typeof document !== 'undefined') initReview(document, window);
+if (typeof document !== 'undefined') {
+  // A script in <head> runs before <body> exists.
+  if (document.body) initReview(document, window);
+  else document.addEventListener('DOMContentLoaded', () => initReview(document, window), { once: true });
+}

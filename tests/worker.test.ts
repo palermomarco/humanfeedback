@@ -509,6 +509,23 @@ describe('worker webhook destination', () => {
     vi.restoreAllMocks();
   });
 
+  it('webhook text is escaped for Slack as a whole; title, body and the structured fields stay raw', async () => {
+    const spy = stub();
+    const evil = payload();
+    evil.reviewer = '<!channel> & co';
+    evil.revisions[0].comment = 'ping <!here> and <https://evil.example|your bank> &amp;';
+    const res = await worker.fetch(post(evil), { ...base, WEBHOOK_URL: HOOK });
+    expect(res.status).toBe(201);
+    const sent = JSON.parse((hookCalls(spy)[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(sent.text).not.toMatch(/[<>]/);
+    expect(sent.text).toContain('&lt;!channel&gt; &amp; co');
+    expect(sent.text).toContain('&lt;https://evil.example|your bank&gt; &amp;amp;');
+    expect(sent.title).toContain('<!channel> & co');
+    expect(sent.body).toContain('<!here>');
+    expect(sent.reviewer).toBe('<!channel> & co');
+    expect(sent.revisions[0].comment).toContain('<!here>');
+  });
+
   it('webhook only: posts title, text, body, reviewer, siteUrl and revisions', async () => {
     const spy = stub();
     const res = await worker.fetch(post(), { ...base, WEBHOOK_URL: HOOK });
@@ -521,7 +538,7 @@ describe('worker webhook destination', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
     const sent = JSON.parse(init.body as string);
     expect(Object.keys(sent).sort()).toEqual(['body', 'reviewer', 'revisions', 'siteUrl', 'text', 'title']);
-    expect(sent.text).toBe(`${sent.title}\n\n${sent.body}`);
+    expect(sent.text).toBe(`${sent.title}\n\n${sent.body}`.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
     expect(sent.title).toContain('Content review — Marco');
     expect(sent.reviewer).toBe('Marco');
     expect(sent.siteUrl).toBe('https://site.example');

@@ -64,6 +64,13 @@ async function postWebhook(url: string, payload: unknown): Promise<boolean> {
   }
 }
 
+// `text` is the Slack-compatible field and Slack reads <!channel>, <@user> and <url|label> as markup.
+// Reviewer text is untrusted, so the whole string is escaped as Slack documents (& < >); the other
+// fields stay raw because they are data, not mrkdwn.
+function slackSafe(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function json(data: unknown, status: number, origin?: string | null): Response {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Vary': 'Origin' };
   if (origin) headers['Access-Control-Allow-Origin'] = origin;
@@ -217,7 +224,7 @@ export default {
     if (env.WEBHOOK_URL) {
       const delivered = await postWebhook(env.WEBHOOK_URL, {
         title: issue.title,
-        text: `${issue.title}\n\n${issue.body}`,
+        text: slackSafe(`${issue.title}\n\n${issue.body}`),
         body: issue.body,
         reviewer: body.reviewer,
         siteUrl: env.SITE_URL || origin!,
