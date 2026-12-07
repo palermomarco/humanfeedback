@@ -47,6 +47,7 @@ export const MESSAGES = {
     'edit.save': 'Save',
     'edit.cancel': 'Cancel',
     'edit.delete': 'Delete change',
+    'edit.open_link': 'Open link',
     'status.nothing': 'No changes to send.',
     'status.no_endpoint': 'Endpoint not configured: use "Download file".',
     'status.sending': 'Sending…',
@@ -107,6 +108,7 @@ export const MESSAGES = {
     'edit.save': 'Salva',
     'edit.cancel': 'Annulla',
     'edit.delete': 'Elimina modifica',
+    'edit.open_link': 'Apri link',
     'status.nothing': 'Nessuna modifica da inviare.',
     'status.no_endpoint': 'Endpoint non configurato: usare "Scarica file".',
     'status.sending': 'Invio in corso…',
@@ -711,7 +713,8 @@ a { color: ${V.accent}; }
   background: ${V.bg}; border: 1px solid ${V.line}; border-radius: ${V.radius};
   padding: 16px; display: flex; flex-direction: column; gap: 12px; color: ${V.ink}; font-size: 14px; }
 [data-review-main-panel] > * { flex: none; }
-[data-review-main-panel] > [data-review-list] { flex: 1 1 auto; min-height: 0; overflow: auto; }
+[data-review-scroll] { display: contents; }
+[data-review-main-panel] [data-review-list] { flex: 1 1 auto; min-height: 0; overflow: auto; }
 [data-review-main-panel] h2 { font-size: 16px; line-height: 1.3; margin: 0; }
 [data-review-head] { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; row-gap: 2px; cursor: pointer; }
 [data-review-head] > h2 { grid-column: 1; grid-row: 1; }
@@ -752,7 +755,12 @@ button[data-review-marker] { position: absolute; width: 24px; height: 24px; padd
     background: ${V.bg}; border-top: 1px solid ${V.line}; max-width: none; }
   [data-review-bar-buttons] > button { flex: 1 1 0; min-width: 0; }
   [data-review-status] { max-width: none; padding: 0; border: 0; background: transparent; }
-  [data-review-main-panel] { width: auto; max-height: 55vh; max-height: 55dvh; border-radius: 12px 12px 0 0; border-bottom: 0; padding: 12px 16px; }
+  [data-review-main-panel] { width: auto; max-height: 70vh; max-height: 70dvh; border-radius: 12px 12px 0 0; border-bottom: 0; padding: 12px 16px; }
+  /* The header stays put; list, note, name and actions scroll together, so the list is never squeezed. */
+  [data-review-main-panel] > [data-review-scroll] { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0;
+    overflow: auto; overscroll-behavior: contain; }
+  [data-review-main-panel] [data-review-list] { flex: none; overflow: visible; }
+  [data-review-scroll] > * { flex: none; }
   [data-review-head] { display: flex; }
   [data-review-head] > h2 { flex: none; }
   [data-review-head] > [data-review-hint] { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -766,8 +774,10 @@ button[data-review-marker] { position: absolute; width: 24px; height: 24px; padd
   [data-review-main-panel] { display: grid; grid-template-columns: 1fr 1.6fr; grid-template-rows: auto minmax(0, 1fr);
     column-gap: 16px; row-gap: 8px; height: 46vh; height: 46dvh; max-height: none; }
   [data-review-main-panel][data-review-collapsed] { height: auto; }
+  [data-review-main-panel] > [data-review-scroll] { display: contents; }
+  [data-review-main-panel] [data-review-list] { flex: 1 1 auto; overflow: auto; }
   [data-review-main-panel] > [data-review-head] { grid-column: 1 / -1; grid-row: 1; }
-  [data-review-main-panel] > [data-review-list] { grid-column: 1; grid-row: 2; }
+  [data-review-main-panel] [data-review-list] { grid-column: 1; grid-row: 2; }
   [data-review-controls] { grid-column: 2; grid-row: 2; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 16px; }
   [data-review-note] { grid-column: 1; }
   [data-review-note-wrap] { grid-column: 1; display: grid; gap: 8px; }
@@ -875,6 +885,17 @@ function refocus(ctx, el) {
   (ctx.markerItems.find((item) => item.el === el)?.button ?? ctx.fab).focus?.();
 }
 
+// The same-origin http(s) link the edited element is, or sits in; null otherwise. The button is never offered for
+// another origin or a javascript:/data: URL.
+function followableLink(win, el) {
+  const link = el.closest?.('a[href]');
+  if (!link) return null;
+  try {
+    const url = new URL(link.href, win.location.href);
+    return /^https?:$/.test(url.protocol) && url.origin === win.location.origin ? link : null;
+  } catch { return null; }
+}
+
 // `ctx` is the per-init context built by initReview. An image or video opens the same panel as a
 // required-comment note: its markup is never made editable, so nothing has to be restored.
 function openEditPanel(ctx, el) {
@@ -901,6 +922,7 @@ function openEditPanel(ctx, el) {
       <button type="button" data-review-save>${escapeHtml(cfg.tr('edit.save'))}</button>
       <button type="button" data-review-cancel data-review-quiet>${escapeHtml(cfg.tr('edit.cancel'))}</button>
       <button type="button" data-review-delete data-review-quiet hidden>${escapeHtml(cfg.tr('edit.delete'))}</button>
+      <button type="button" data-review-open-link data-review-quiet hidden>${escapeHtml(cfg.tr('edit.open_link'))}</button>
     </div>`;
   if (media) panel.querySelector('[data-review-media]').textContent = mediaLabel(mediaInfo(el));
   else panel.querySelector('[data-review-orig]').textContent = existing?.original ?? originalHtml.get(el).text;
@@ -971,6 +993,15 @@ function openEditPanel(ctx, el) {
     persist();
     refresh();
     back();
+  });
+  const openLink = panel.querySelector('[data-review-open-link]');
+  openLink.hidden = media || !followableLink(ctx.win, el);
+  openLink.addEventListener('click', () => {
+    const link = followableLink(ctx.win, el); // checked again: the markup may have changed since the panel opened
+    endEdit(ctx); // like Cancel: unsaved typing is discarded
+    if (!link) return;
+    ctx.followLink = true; // lets this one click through the capture handler, so client-side routers see it
+    try { link.click(); } finally { ctx.followLink = false; }
   });
   panel.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') { event.preventDefault(); cancel(); }
@@ -1165,7 +1196,7 @@ async function copyOrFallback(ctx, text, onCopied) {
   area.readOnly = true;
   area.rows = 6;
   area.value = text;
-  (panel ?? ctx.bar).append(area); // Share with review mode off has no panel
+  (panel?.querySelector('[data-review-scroll]') ?? panel ?? ctx.bar).append(area); // Share with review mode off has no panel
   area.focus();
   area.select();
 }
@@ -1308,6 +1339,7 @@ function renderMainPanel(ctx) {
       <p data-review-hint>${escapeHtml(cfg.tr(isTouch(win) ? 'panel.hint_touch' : 'panel.hint'))}</p>
       <button type="button" data-review-collapse></button>
     </div>
+    <div data-review-scroll>
     <div data-review-list></div>
     <div data-review-controls>
       <button type="button" data-review-note data-review-quiet>${escapeHtml(cfg.tr('panel.note'))}</button>
@@ -1317,6 +1349,7 @@ function renderMainPanel(ctx) {
         <button type="button" data-review-copy-prompt data-review-quiet>${escapeHtml(cfg.tr('panel.copy_prompt'))}</button>
         <button type="button" data-review-download data-review-quiet>${escapeHtml(cfg.tr('panel.download'))}</button>
       </div>
+    </div>
     </div>`;
   ctx.dock.insertBefore(panel, ctx.bar);
   applySheet(ctx);
@@ -1427,6 +1460,21 @@ function findScript(doc) {
   return Array.from(doc.querySelectorAll('script')).find((el) => el.getAttributeNames().some((name) => name.startsWith('data-review-')));
 }
 
+const ACTIVATE_PARAM = /^[a-z][a-z0-9_-]{0,31}$/i;
+
+// Owner-gated sites keep the script live and show it only to reviewers: the activation parameter in the URL
+// (remembered in storage from then on) or a shared review. An invalid parameter name never activates.
+function isActivated(win, param, storage, flagKey) {
+  if (typeof param !== 'string' || !ACTIVATE_PARAM.test(param)) return false;
+  const url = new URL(win.location.href);
+  if (url.searchParams.has(param)) {
+    try { storage?.setItem(flagKey, '1'); } catch { /* not remembered */ }
+    return true;
+  }
+  if (url.searchParams.get('review') || url.hash.slice(1).split('&').some((part) => part.startsWith('review='))) return true;
+  try { return storage?.getItem(flagKey) === '1'; } catch { return false; }
+}
+
 // Returns a function that removes the overlay and its listeners again.
 export function initReview(doc, win = doc.defaultView ?? globalThis.window, options = {}) {
   if (!doc?.body) return undefined;
@@ -1451,6 +1499,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
       return action === 'get' ? store.getItem(key) : action === 'set' ? store.setItem(key, value) : store.removeItem(key);
     } catch { return null; }
   };
+  const activate = options.activate ?? attr('activate');
+  if (activate != null && !isActivated(win, activate, local(), `${cfg.storageKey}:active`)) return () => {};
   const onKey = `${cfg.storageKey}:on`;
   const openKey = `${cfg.storageKey}:open`;
 
@@ -1547,7 +1597,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   sendButton.addEventListener('click', () => send(ctx));
 
   const onClickCapture = (event) => {
-    if (!ctx.isOn()) return;
+    if (!ctx.isOn() || ctx.followLink) return;
     // Clicks inside the shadow root are retargeted to the host, so this also covers the whole UI.
     if (event.target?.closest?.('[data-review-ui]')) return;
     // Click inside the block being edited: move the caret, never navigate or reopen.

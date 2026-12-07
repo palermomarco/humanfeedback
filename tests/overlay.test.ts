@@ -2778,4 +2778,182 @@ describe('review overlay: zero configuration, links, SPA, images, phone sheet, C
       }
     });
   });
+
+  describe('open link from the edit panel', () => {
+    const openButton = () => ui<HTMLButtonElement>('[data-review-open-link]')!;
+    const links = (html: string) => { document.body.innerHTML = html; seed(); start(); toggle(); };
+
+    it('is offered on a same-origin link and inside one, in both languages', () => {
+      links('<p id="a"><a id="l" href="/other">Go</a></p><a href="/b"><h2 id="h2">Inside</h2></a>');
+      click(q('#l'));
+      expect(openButton().hidden).toBe(false);
+      expect(openButton().textContent).toBe('Open link');
+      click(q('#h2'));
+      expect(openButton().hidden).toBe(false);
+      stop!();
+      start({ lang: 'it' });
+      click(q('#l'));
+      expect(openButton().textContent).toBe('Apri link');
+    });
+
+    it('is hidden for other origins, javascript:, data:, plain text and media', () => {
+      links('<a id="x" href="https://elsewhere.example/">x</a><a id="j" href="javascript:void(0)">j</a><a id="d" href="data:text/html,hi">d</a><p id="t">t</p><a href="/m"><img id="i" src="/i.png"></a>');
+      for (const id of ['#x', '#j', '#d', '#t', '#i']) {
+        click(q(id));
+        expect(openButton().hidden, id).toBe(true);
+      }
+    });
+
+    it('discards unsaved typing, ends the edit and clicks the element itself without being intercepted', () => {
+      links('<a id="l" href="/other">Go</a>');
+      const seen: Event[] = [];
+      const onClick = (event: Event) => { if ((event.target as Element).id === 'l') seen.push(event); event.preventDefault(); }; // keeps jsdom from navigating
+      document.addEventListener('click', onClick);
+      click(q('#l'));
+      q('#l').textContent = 'typed';
+      openButton().click();
+      document.removeEventListener('click', onClick);
+      expect(q('#l').textContent).toBe('Go');
+      expect(q('#l').hasAttribute('contenteditable')).toBe(false);
+      expect(ui('[data-review-edit-panel]')).toBeNull();
+      expect(seen).toHaveLength(1);
+      expect((seen[0].target as Element).id).toBe('l');
+      expect(readStore(localStorage).revisions).toHaveLength(0);
+      // interception is back for the next tap
+      click(q('#l'));
+      expect(ui('[data-review-edit-panel]')).toBeTruthy();
+    });
+  });
+
+  describe('compact sheet scroll region', () => {
+    it('wraps list, note, name and actions in one region after the fixed header, and scrolls it only on a phone', () => {
+      seed([rev()]);
+      start();
+      toggle();
+      const panel = ui('[data-review-main-panel]')!;
+      expect(Array.from(panel.children).map((c) => c.getAttribute('data-review-head') !== null ? 'head' : c.getAttribute('data-review-scroll') !== null ? 'scroll' : '?')).toEqual(['head', 'scroll']);
+      const scroll = ui('[data-review-scroll]')!;
+      expect(Array.from(scroll.children).map((c) => c.getAttribute('data-review-list') !== null ? 'list' : 'controls')).toEqual(['list', 'controls']);
+      expect(scroll.querySelector('[data-review-note], [data-review-reviewer], [data-review-share]')).toBeTruthy();
+    });
+
+    it('styles: 70% sheet, one scroll region on compact, wrapper transparent on desktop and landscape', () => {
+      const captured = captureCss();
+      start();
+      const css = captured.shadow();
+      expect(css).toMatch(/\[data-review-scroll\] \{ display: contents; \}/);
+      const compact = css.slice(css.indexOf('@media (max-width: 639px), (max-height: 559px) {'), css.indexOf('@media (max-height: 559px) and (min-width: 560px)'));
+      expect(compact).toContain('max-height: 70dvh');
+      expect(compact).toMatch(/\[data-review-main-panel\] > \[data-review-scroll\] \{ display: flex;[^}]*overflow: auto/);
+      const landscape = css.slice(css.indexOf('@media (max-height: 559px) and (min-width: 560px)'), css.indexOf('/* Touch'));
+      expect(landscape).toMatch(/\[data-review-scroll\] \{ display: contents; \}/);
+    });
+  });
+
+  describe('activation gate', () => {
+    const dormant = () => {
+      expect(document.querySelector('[data-review-host], [data-review-spacer], style[data-review-ui]')).toBeNull();
+      expect(document.adoptedStyleSheets).toHaveLength(0);
+    };
+
+    it('does nothing without the option gate set: behaves as before', () => {
+      start();
+      expect(host()).toBeTruthy();
+    });
+
+    it('stays dormant, with no listeners or observers, and still returns a safe cleanup', () => {
+      const docAdd = vi.spyOn(document, 'addEventListener');
+      const winAdd = vi.spyOn(window, 'addEventListener');
+      const mo = vi.spyOn(window, 'MutationObserver');
+      const ro = vi.fn();
+      (window as any).ResizeObserver = ro;
+      const cleanup = start({ activate: 'review-me' })!;
+      delete (window as any).ResizeObserver;
+      dormant();
+      expect(docAdd).not.toHaveBeenCalled();
+      expect(winAdd).not.toHaveBeenCalled();
+      expect(mo).not.toHaveBeenCalled();
+      expect(ro).not.toHaveBeenCalled();
+      expect(localStorage.getItem(`${STORAGE_KEY}:active`)).toBeNull();
+      expect(typeof cleanup).toBe('function');
+      expect(() => cleanup()).not.toThrow();
+    });
+
+    it('reads data-review-activate from the script tag too', () => {
+      document.body.innerHTML = `${PAGE}<script data-review-activate="preview"></script>`;
+      start();
+      dormant();
+      stop!();
+      window.history.replaceState(null, '', '/?preview');
+      start();
+      expect(host()).toBeTruthy();
+    });
+
+    it('activates with the parameter (any value, including empty) and remembers it', () => {
+      window.history.replaceState(null, '', '/?go=1');
+      start({ activate: 'go' });
+      expect(host()).toBeTruthy();
+      expect(localStorage.getItem(`${STORAGE_KEY}:active`)).toBe('1');
+    });
+
+    it('activates on an empty value', () => {
+      window.history.replaceState(null, '', '/?go');
+      start({ activate: 'go' });
+      expect(host()).toBeTruthy();
+    });
+
+    it('stays active on a later load without the parameter', () => {
+      window.history.replaceState(null, '', '/?go');
+      start({ activate: 'go' });
+      stop!();
+      document.body.innerHTML = PAGE;
+      window.history.replaceState(null, '', '/page');
+      start({ activate: 'go' });
+      expect(host()).toBeTruthy();
+    });
+
+    it('activates for a #review= fragment and for ?review=<id>, without remembering', () => {
+      window.history.replaceState(null, '', '/#review=pabc');
+      start({ activate: 'go' });
+      expect(host()).toBeTruthy();
+      expect(localStorage.getItem(`${STORAGE_KEY}:active`)).toBeNull();
+      stop!();
+      document.body.innerHTML = PAGE;
+      window.history.replaceState(null, '', '/?review=abc123');
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+      start({ activate: 'go', endpoint: 'https://w.example' });
+      expect(host()).toBeTruthy();
+    });
+
+    it('treats an invalid parameter name as dormant, even when the URL has it', () => {
+      for (const bad of ['', '1x', 'a b', 'a'.repeat(33), 'x=y', 42]) {
+        window.history.replaceState(null, '', `/?${typeof bad === 'string' && bad ? encodeURIComponent(bad) : 'x'}`);
+        start({ activate: bad });
+        dormant();
+        stop!();
+      }
+    });
+
+    it('survives storage that throws', () => {
+      vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('denied'); });
+      window.history.replaceState(null, '', '/?go');
+      start({ activate: 'go' });
+      expect(host()).toBeTruthy();
+    });
+
+    it('a parameter named "review" collides with the share link: presence activates, a value is still a share id', async () => {
+      const fetchMock = vi.fn(async (_url: string) => new Response('{}', { status: 404 }));
+      vi.stubGlobal('fetch', fetchMock);
+      window.history.replaceState(null, '', '/?review');
+      start({ activate: 'review', endpoint: 'https://w.example' });
+      expect(host()).toBeTruthy();
+      expect(fetchMock).not.toHaveBeenCalled(); // empty value: activation only
+      stop!();
+      document.body.innerHTML = PAGE;
+      window.history.replaceState(null, '', '/?review=abc123');
+      start({ activate: 'review', endpoint: 'https://w.example' });
+      expect(host()).toBeTruthy();
+      expect(String(fetchMock.mock.calls[0][0])).toBe('https://w.example/r/abc123');
+    });
+  });
 });
