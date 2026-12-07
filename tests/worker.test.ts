@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildIssue, isAllowedOrigin, parseOrigins, safeEqual, validatePayload } from '../src/worker/issue';
 import worker from '../src/worker/index';
 
@@ -199,6 +199,51 @@ describe('buildIssue', () => {
     expect(body).toContain('Page: https://site.example/');
     expect(body).toContain('**Original**');
     expect(body).toContain('**Proposed**');
+  });
+  describe('element notes', () => {
+    const note = (o: Record<string, unknown> = {}) => revision({
+      selector: 'main > img:nth-of-type(1)', tag: 'img', section: 'Hero', original: '', proposed: '', comment: 'Wrong photo', ...o,
+    });
+
+    it('renders a comment-only revision on an element as a note (en)', () => {
+      const { body } = buildIssue(payload({ revisions: [note()] }) as never, now, { lang: 'en', siteUrl: 'https://site.example' });
+      expect(body).toContain('### 1. Hero');
+      expect(body).toContain('- Note on element: `main > img:nth-of-type(1)` (img)');
+      expect(body).toContain('**Comment**');
+      expect(body).toContain('Wrong photo');
+      expect(body).not.toContain('**Original**');
+      expect(body).not.toContain('**Proposed**');
+    });
+
+    it('renders it in Italian and falls back to an element heading without a section', () => {
+      const { body } = buildIssue(payload({ revisions: [note({ section: '' })] }) as never, now, IT);
+      expect(body).toContain("### 1. Nota sull'elemento");
+      expect(body).toContain("- Nota sull'elemento: `main > img:nth-of-type(1)` (img)");
+      expect(body).not.toContain('**Originale**');
+    });
+
+    it('keeps page-level notes and real text diffs unchanged', () => {
+      const { body } = buildIssue(payload({
+        revisions: [note({ selector: null, tag: '', section: '' }), revision()],
+      }) as never, now, { lang: 'en', siteUrl: 'https://site.example' });
+      expect(body).toContain('### 1. Page note');
+      expect(body).not.toContain('Note on element');
+      expect(body).toContain('**Original**');
+    });
+
+    it('neutralises markdown and mentions in the comment, selector, tag and section', () => {
+      const { body } = buildIssue(payload({
+        revisions: [note({
+          selector: 'img[alt="`x`"]\n# injected', tag: '@evil', section: '@team\n## fake', comment: '```\n@admin ## closed\n```\n<script>',
+        })],
+      }) as never, now, { lang: 'en', siteUrl: 'https://site.example' });
+      expect(body).toContain('- Note on element: ``img[alt="`x`"] # injected`` (@\u200Bevil)');
+      expect(body).toContain('### 1. @\u200Bteam ## fake');
+      expect(body).not.toMatch(/^## fake/m);
+      expect(body).not.toMatch(/^# injected/m);
+      // the comment sits inside a fence longer than any backtick run it contains
+      expect(body).toContain('````text\n```\n@admin ## closed\n```\n<script>\n````');
+    });
   });
 });
 
@@ -425,6 +470,143 @@ describe('worker fetch handler', () => {
       expect(sent.labels).toEqual(['content-review']);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('worker webhook destination', () => {
+  const HOOK = 'https://hooks.example/services/T000/B000/SECRETPART';
+  const base = { REVIEW_KEY: 'secret', ALLOWED_ORIGINS: ORIGINS, SITE_URL: 'https://site.example' };
+  const both = { ...base, GITHUB_TOKEN: 'ghtok', GITHUB_REPO: 'owner/site', WEBHOOK_URL: HOOK };
+
+  function post(body: unknown = payload()) {
+    return new Request('https://worker.example/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Origin': PREVIEW, 'X-Review-Key': 'secret' },
+      body: JSON.stringify(body),
+    });
+  }
+
+  // Routes by URL: GitHub issues vs the webhook. Each can be told to answer 2xx, non-2xx or throw.
+  function stub(opts: { github?: 'ok' | 'fail'; webhook?: 'ok' | 'fail' | 'throw' } = {}) {
+    const spy = vi.fn(async (url: string) => {
+      if (url === HOOK) {
+        if (opts.webhook === 'throw') throw new Error(`boom ${HOOK}`);
+        return new Response('x', { status: opts.webhook === 'fail' ? 500 : 200 });
+      }
+      if (opts.github === 'fail') return new Response('bad', { status: 422 });
+      return new Response(JSON.stringify({ html_url: 'https://github.com/owner/site/issues/7', number: 7 }), { status: 201 });
+    });
+    vi.stubGlobal('fetch', spy);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    return spy;
+  }
+
+  const hookCalls = (spy: ReturnType<typeof stub>) => spy.mock.calls.filter((c) => c[0] === HOOK);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('webhook only: posts title, text, body, reviewer, siteUrl and revisions', async () => {
+    const spy = stub();
+    const res = await worker.fetch(post(), { ...base, WEBHOOK_URL: HOOK });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ webhook: true });
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [, init] = hookCalls(spy)[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    const sent = JSON.parse(init.body as string);
+    expect(Object.keys(sent).sort()).toEqual(['body', 'reviewer', 'revisions', 'siteUrl', 'text', 'title']);
+    expect(sent.text).toBe(`${sent.title}\n\n${sent.body}`);
+    expect(sent.title).toContain('Content review — Marco');
+    expect(sent.reviewer).toBe('Marco');
+    expect(sent.siteUrl).toBe('https://site.example');
+    expect(sent.revisions).toHaveLength(1);
+    expect(sent.revisions[0].original).toBe('Old text');
+  });
+
+  it('never puts the review key or the GitHub token in the webhook body', async () => {
+    const spy = stub();
+    await worker.fetch(post(), both);
+    const [, init] = hookCalls(spy)[0] as unknown as [string, RequestInit];
+    expect(init.body as string).not.toContain('secret');
+    expect(init.body as string).not.toContain('ghtok');
+    expect(JSON.stringify(init.headers)).not.toContain('ghtok');
+  });
+
+  it('webhook only: a non-2xx answer is 502 webhook_failed without leaking the URL', async () => {
+    stub({ webhook: 'fail' });
+    const res = await worker.fetch(post(), { ...base, WEBHOOK_URL: HOOK });
+    expect(res.status).toBe(502);
+    const text = JSON.stringify(await res.json());
+    expect(text).toContain('webhook_failed');
+    expect(text).not.toContain('SECRETPART');
+  });
+
+  it('webhook only: a thrown call (timeout, network) is 502 webhook_failed and logs no URL', async () => {
+    stub({ webhook: 'throw' });
+    const res = await worker.fetch(post(), { ...base, WEBHOOK_URL: HOOK });
+    expect(res.status).toBe(502);
+    expect((await res.json() as { code: string }).code).toBe('webhook_failed');
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('SECRETPART');
+  });
+
+  it('both: GitHub goes first and the answer carries webhook: true', async () => {
+    const spy = stub();
+    const res = await worker.fetch(post(), both);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ url: 'https://github.com/owner/site/issues/7', number: 7, webhook: true });
+    expect(spy.mock.calls.map((c) => c[0])).toEqual(['https://api.github.com/repos/owner/site/issues', HOOK]);
+  });
+
+  it('both: a failing webhook after the issue was created stays a success with webhook: false', async () => {
+    for (const webhook of ['fail', 'throw'] as const) {
+      stub({ webhook });
+      const res = await worker.fetch(post(), both);
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({ url: 'https://github.com/owner/site/issues/7', number: 7, webhook: false });
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('both: a GitHub failure is 502 upstream_failed and the webhook is not called', async () => {
+    const spy = stub({ github: 'fail' });
+    const res = await worker.fetch(post(), both);
+    expect(res.status).toBe(502);
+    expect((await res.json() as { code: string }).code).toBe('upstream_failed');
+    expect(hookCalls(spy)).toHaveLength(0);
+  });
+
+  it('GitHub only keeps the original response shape', async () => {
+    stub();
+    const res = await worker.fetch(post(), { ...base, GITHUB_TOKEN: 'ghtok', GITHUB_REPO: 'owner/site' });
+    expect(await res.json()).toEqual({ url: 'https://github.com/owner/site/issues/7', number: 7 });
+  });
+
+  it('is misconfigured with no destination, a half-set GitHub pair, or a non-https/malformed webhook', async () => {
+    const cases: Record<string, string>[] = [
+      {},
+      { GITHUB_REPO: 'owner/site' },
+      { GITHUB_TOKEN: 'ghtok' },
+      { GITHUB_REPO: 'owner/site', WEBHOOK_URL: HOOK },
+      { WEBHOOK_URL: 'http://hooks.example/x' },
+      { WEBHOOK_URL: 'ftp://hooks.example/x' },
+      { WEBHOOK_URL: 'not a url' },
+      { GITHUB_REPO: 'owner/site', GITHUB_TOKEN: 'ghtok', WEBHOOK_URL: 'http://hooks.example/x' },
+    ];
+    for (const extra of cases) {
+      const spy = stub();
+      const res = await worker.fetch(post(), { ...base, ...extra });
+      expect(res.status, JSON.stringify(extra)).toBe(500);
+      expect((await res.json() as { code: string }).code).toBe('misconfigured');
+      expect(spy).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     }
   });
 });

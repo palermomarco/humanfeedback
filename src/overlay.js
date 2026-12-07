@@ -13,37 +13,39 @@ export const MESSAGES = {
     'fab.label_close': 'Close review',
     'fab.label_close_count': 'Close review · {n}',
     'panel.title': 'Text review',
-    'panel.reviewer': 'Reviewer name',
-    'panel.key': 'Review key',
+    'panel.reviewer': 'Your name (optional)',
+    'panel.anonymous': 'Anonymous',
+    'panel.hint': 'Click any text to change it',
+    'panel.hint_touch': 'Tap any text to change it',
     'panel.empty': 'No pending changes.',
     'panel.note_suffix': ' (note)',
     'panel.delete': 'Delete',
     'panel.note': 'Page note',
     'panel.note_add': 'Add note',
-    'panel.send': 'Send revisions',
+    'bar.send': 'Send',
     'panel.download': 'Download file',
     'panel.stale': 'not found on this page',
     'panel.share': 'Copy share link',
     'panel.copy_prompt': 'Copy prompt for agent',
     'marker.label': 'Change {n}: open',
+    'edit.title': 'Edit text',
     'edit.original': 'Original text',
     'edit.comment': 'Comment (optional)',
     'edit.save': 'Save',
     'edit.cancel': 'Cancel',
     'edit.delete': 'Delete change',
-    'status.need_reviewer': 'Enter the reviewer name.',
     'status.nothing': 'No changes to send.',
     'status.no_endpoint': 'Endpoint not configured: use "Download file".',
     'status.sending': 'Sending…',
-    'status.sent': 'Sent. Reference: ',
+    'status.sent': 'Thank you, your changes were sent. Reference: ',
     'status.sent_fallback': 'issue created',
     'status.prompt_copied': 'Prompt copied.',
-    'status.copy_manual': 'Copy the text below.',
+    'status.copy_manual': 'Copy the selected text.',
     'status.link_copied': 'Link copied: ',
     'status.shared_loaded': '{n} changes loaded from the shared link.',
     'error.send_failed': 'Sending failed.',
     'error.origin_not_allowed': 'This page is not allowed to send revisions.',
-    'error.invalid_key': 'Invalid review key.',
+    'error.invalid_key': "This link can't send the review. Ask for a new review link. Your changes are saved on this device.",
     'error.too_large': 'Submission too large.',
     'error.invalid_format': 'Invalid format.',
     'error.invalid_payload': 'Invalid data.',
@@ -60,37 +62,39 @@ export const MESSAGES = {
     'fab.label_close': 'Chiudi revisione',
     'fab.label_close_count': 'Chiudi revisione · {n}',
     'panel.title': 'Revisione testi',
-    'panel.reviewer': 'Nome revisore',
-    'panel.key': 'Chiave di revisione',
+    'panel.reviewer': 'Il tuo nome (facoltativo)',
+    'panel.anonymous': 'Anonimo',
+    'panel.hint': 'Clicca su un testo per modificarlo',
+    'panel.hint_touch': 'Tocca un testo per modificarlo',
     'panel.empty': 'Nessuna modifica in sospeso.',
     'panel.note_suffix': ' (nota)',
     'panel.delete': 'Elimina',
     'panel.note': 'Nota sulla pagina',
     'panel.note_add': 'Aggiungi nota',
-    'panel.send': 'Invia revisioni',
+    'bar.send': 'Invia',
     'panel.download': 'Scarica file',
     'panel.stale': 'non trovato in questa pagina',
     'panel.share': 'Copia link da condividere',
     'panel.copy_prompt': "Copia prompt per l'agente",
     'marker.label': 'Modifica {n}: apri',
+    'edit.title': 'Modifica testo',
     'edit.original': 'Testo originale',
     'edit.comment': 'Commento (facoltativo)',
     'edit.save': 'Salva',
     'edit.cancel': 'Annulla',
     'edit.delete': 'Elimina modifica',
-    'status.need_reviewer': 'Inserire il nome del revisore.',
     'status.nothing': 'Nessuna modifica da inviare.',
     'status.no_endpoint': 'Endpoint non configurato: usare "Scarica file".',
     'status.sending': 'Invio in corso…',
-    'status.sent': 'Inviate. Riferimento: ',
+    'status.sent': 'Grazie, le modifiche sono state inviate. Riferimento: ',
     'status.sent_fallback': 'issue creata',
     'status.prompt_copied': 'Prompt copiato.',
-    'status.copy_manual': 'Copiare il testo qui sotto.',
+    'status.copy_manual': 'Copiare il testo selezionato.',
     'status.link_copied': 'Link copiato: ',
     'status.shared_loaded': '{n} modifiche caricate dal link condiviso.',
     'error.send_failed': 'Invio non riuscito.',
     'error.origin_not_allowed': 'Origine non consentita',
-    'error.invalid_key': 'Chiave di revisione non valida',
+    'error.invalid_key': "Questo link non può inviare la revisione. Chiedete un nuovo link di revisione. Le modifiche restano salvate su questo dispositivo.",
     'error.too_large': 'Invio troppo grande',
     'error.invalid_format': 'Formato non valido',
     'error.invalid_payload': 'Dati non validi',
@@ -297,16 +301,17 @@ export function pageNote(doc, state, comment) {
   return rev;
 }
 
-export function buildPayload(state) {
-  return { reviewer: state.reviewer, revisions: state.revisions };
+// `anonymous` stands in for an empty name: deployed Workers reject an empty `reviewer`.
+export function buildPayload(state, anonymous = state.reviewer) {
+  return { reviewer: state.reviewer?.trim() ? state.reviewer : anonymous, revisions: state.revisions };
 }
 
 // POST the payload to `url`. Returns the parsed body on 201, throws an Error carrying `status` and `code` otherwise.
-async function postPayload(url, state, fetchImpl) {
+async function postPayload(url, state, fetchImpl, anonymous) {
   const response = await fetchImpl(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Review-Key': state.key },
-    body: JSON.stringify(buildPayload(state)),
+    body: JSON.stringify(buildPayload(state, anonymous)),
   });
   let data = null;
   try { data = await response.json(); } catch { data = null; }
@@ -317,13 +322,13 @@ async function postPayload(url, state, fetchImpl) {
   throw error;
 }
 
-export const sendRevisions = (endpoint, state, fetchImpl) => postPayload(endpoint, state, fetchImpl);
+export const sendRevisions = (endpoint, state, fetchImpl, anonymous) => postPayload(endpoint, state, fetchImpl, anonymous);
 
 const trimSlashes = (endpoint) => endpoint.replace(/\/+$/, '');
 
 // Store the payload on the Worker; resolves to the share id.
-export async function shareRevisions(endpoint, state, fetchImpl) {
-  const data = await postPayload(`${trimSlashes(endpoint)}/share`, state, fetchImpl);
+export async function shareRevisions(endpoint, state, fetchImpl, anonymous) {
+  const data = await postPayload(`${trimSlashes(endpoint)}/share`, state, fetchImpl, anonymous);
   if (typeof data.id !== 'string' || !data.id) throw new Error('Share failed (no id)');
   return data.id;
 }
@@ -454,65 +459,135 @@ export function buildPrompt(state, origin) {
   return blocks.join('\n\n');
 }
 
-const STYLES = `
-[data-review-fab] { position: fixed; left: 1rem; bottom: 1rem; z-index: 800; padding: 0.5rem 1rem;
-  background: var(--review-accent, #b3261e); color: var(--review-accent-ink, #ffffff); border: 0; border-radius: var(--review-radius, 4px);
-  font-family: var(--review-font, system-ui, sans-serif); font-size: 0.875rem; cursor: pointer; }
-[data-review-ui] { font-family: var(--review-font, system-ui, sans-serif); }
-.review-on :is(${EDITABLE}):hover { outline: 2px dashed var(--review-accent, #b3261e); outline-offset: 2px; }
-.review-on [data-review-ui] :is(${EDITABLE}):hover { outline: none; }
-.review-on [data-review-edited] { outline: 2px solid var(--review-accent, #b3261e) !important; outline-offset: 2px; }
-[data-review-markers] { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 790; pointer-events: none; }
-[data-review-ui] button[data-review-marker] { position: absolute; box-sizing: border-box; width: 1.4rem; height: 1.4rem;
-  padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0; pointer-events: auto;
-  font-size: 0.75rem; font-weight: 600; line-height: 1; background: var(--review-accent, #b3261e);
-  color: var(--review-accent-ink, #ffffff); box-shadow: 0 0 0 2px var(--review-bg, #ffffff); }
-[data-review-edit-panel] { position: fixed; z-index: 820; width: min(22rem, calc(100vw - 2rem));
-  background: var(--review-bg, #ffffff); border: 1px solid var(--review-line, #d0d0d0); border-radius: var(--review-radius, 4px);
-  padding: 0.75rem; display: grid; gap: 0.5rem; color: var(--review-ink, #1a1a1a); font-size: 0.875rem; }
-[data-review-edit-panel] details { font-size: 0.8rem; color: var(--review-ink, #1a1a1a); }
-[data-review-edit-panel] details p { white-space: pre-wrap; margin: 0.25rem 0 0; }
-[data-review-edit-panel] textarea, [data-review-main-panel] textarea,
-[data-review-main-panel] input { width: 100%; box-sizing: border-box; padding: 0.4rem;
-  border: 1px solid var(--review-line, #d0d0d0); border-radius: var(--review-radius, 4px); background: var(--review-surface, #ffffff);
-  color: var(--review-ink, #1a1a1a); font: inherit; }
-[data-review-panel-actions] { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-[data-review-ui] button { padding: 0.4rem 0.8rem; border: 1px solid var(--review-line, #d0d0d0);
-  border-radius: var(--review-radius, 4px); background: var(--review-accent, #b3261e); color: var(--review-accent-ink, #ffffff);
-  font: inherit; cursor: pointer; }
-[data-review-ui] button[data-review-quiet] { background: transparent; color: var(--review-ink, #1a1a1a); }
-[data-review-ui] button[disabled] { opacity: 0.6; cursor: default; }
-[data-review-main-panel] { position: fixed; z-index: 810; left: 1rem; bottom: 4rem;
-  width: min(26rem, calc(100vw - 2rem)); max-height: min(60vh, 28rem);
-  background: var(--review-bg, #ffffff); border: 1px solid var(--review-line, #d0d0d0); border-radius: var(--review-radius, 4px);
-  padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; color: var(--review-ink, #1a1a1a); font-size: 0.875rem; }
-[data-review-main-panel] > * { flex: none; }
-[data-review-main-panel] > [data-review-list] { flex: 1 1 auto; min-height: 0; overflow: auto; }
-[data-review-main-panel] h2 { font-size: 1rem; margin: 0; }
-[data-review-group] { border-top: 1px solid var(--review-line, #d0d0d0); padding-top: 0.5rem; }
-[data-review-group] > strong { display: block; margin-bottom: 0.25rem; }
-[data-review-item] { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.2rem 0; }
-[data-review-ui] button[data-review-open] { flex: 1; min-width: 0; padding: 0.2rem 0; border: 0; text-align: left; }
-[data-review-ui] button[data-review-stale] { opacity: 0.65; font-style: italic; }
-[data-review-status] { font-size: 0.85rem; }
-[data-review-ui] label { display: grid; gap: 0.25rem; font-size: 0.8rem; }
+// Theme tokens: the host page sets `--review-*` custom properties; they inherit through the shadow boundary.
+const V = {
+  accent: 'var(--review-accent, #b3261e)',
+  accentInk: 'var(--review-accent-ink, #ffffff)',
+  ink: 'var(--review-ink, #1a1a1a)',
+  line: 'var(--review-line, #d0d0d0)',
+  bg: 'var(--review-bg, #ffffff)',
+  surface: 'var(--review-surface, #ffffff)',
+  radius: 'var(--review-radius, 4px)',
+  font: 'var(--review-font, system-ui, sans-serif)',
+};
+
+// Phone-sized viewports: narrow, or short (landscape phone).
+const COMPACT = '(max-width: 639px), (max-height: 559px)';
+const isCompact = (win) => Boolean(win.matchMedia?.(COMPACT).matches);
+const isTouch = (win) => Boolean(win.matchMedia?.('(hover: none)').matches);
+
+// Height of the on-screen keyboard, from the visual viewport; 0 without one or when it is closed.
+export function keyboardInset(win) {
+  const vv = win.visualViewport;
+  if (!vv) return 0;
+  const inset = win.innerHeight - vv.height - vv.offsetTop;
+  return Number.isFinite(inset) ? Math.max(0, inset) : 0;
+}
+
+// Only what has to reach page elements lives outside the shadow root.
+const PAGE_STYLES = `
+.review-on :is(${EDITABLE}):hover { outline: 2px dashed ${V.accent}; outline-offset: 2px; }
+.review-on [data-review-edited] { outline: 2px solid ${V.accent} !important; outline-offset: 2px; }
+@media (hover: none) {
+  .review-on :is(${EDITABLE}) { outline: 1px dashed rgba(128, 128, 128, 0.6);
+    outline: 1px dashed color-mix(in srgb, ${V.accent} 50%, transparent); outline-offset: 2px; }
+}
 `;
 
-// Edit panel beside the element; it steps to the right of the main panel instead of covering it.
-function panelNear(rect, win, avoid) {
-  const panel = win.document.createElement('div');
-  panel.setAttribute('data-review-ui', '');
-  panel.setAttribute('data-review-edit-panel', '');
-  const top = Math.max(8, Math.min(rect.bottom + 8, win.innerHeight - 320));
-  const farRight = Math.max(8, win.innerWidth - 368);
-  let left = Math.min(Math.max(rect.left, 8), farRight);
-  const covers = avoid && avoid.width > 0 && top < avoid.bottom && top + 200 > avoid.top
-    && left < avoid.right && left + 352 > avoid.left;
-  if (covers) left = Math.min(avoid.right + 8, farRight);
-  panel.style.top = `${top}px`;
-  panel.style.left = `${left}px`;
-  return panel;
+const STYLES = `
+:host { all: initial; display: block; position: static; width: 0; height: 0; font: 14px/1.4 ${V.font}; color: ${V.ink}; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid ${V.accent}; outline-offset: 2px; }
+button { padding: 6px 14px; border: 1px solid ${V.line}; border-radius: ${V.radius}; background: ${V.accent};
+  color: ${V.accentInk}; font: inherit; line-height: 1.3; cursor: pointer; }
+button[data-review-quiet] { background: transparent; color: ${V.ink}; }
+button[disabled] { opacity: 0.6; cursor: default; }
+input, textarea { width: 100%; padding: 6px; border: 1px solid ${V.line}; border-radius: ${V.radius};
+  background: ${V.surface}; color: ${V.ink}; font: inherit; }
+textarea { resize: vertical; }
+label { display: grid; gap: 4px; font-size: 13px; }
+
+[data-review-dock] { position: fixed; z-index: 800; left: 16px; bottom: calc(16px + var(--review-kb, 0px));
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: calc(100vw - 32px); }
+[data-review-bar] { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
+[data-review-bar-buttons] { display: flex; gap: 8px; max-width: 100%; }
+[data-review-fab] { padding: 8px 16px; font-size: 14px; }
+[data-review-bar][data-review-pending] [data-review-fab] { background: ${V.bg}; color: ${V.ink}; }
+[data-review-send] { padding: 8px 16px; font-size: 14px; font-weight: 600; }
+[data-review-status] { max-width: min(416px, calc(100vw - 32px)); padding: 8px 12px; background: ${V.bg};
+  border: 1px solid ${V.line}; border-radius: ${V.radius}; font-size: 13px; overflow-wrap: anywhere; }
+[data-review-status]:empty { display: none; }
+a { color: ${V.accent}; }
+[data-review-status] a { color: inherit; }
+
+[data-review-main-panel] { width: min(416px, calc(100vw - 32px)); max-height: min(60vh, 448px);
+  background: ${V.bg}; border: 1px solid ${V.line}; border-radius: ${V.radius};
+  padding: 16px; display: flex; flex-direction: column; gap: 12px; color: ${V.ink}; font-size: 14px; }
+[data-review-main-panel] > * { flex: none; }
+[data-review-main-panel] > [data-review-list] { flex: 1 1 auto; min-height: 0; overflow: auto; }
+[data-review-main-panel] h2 { font-size: 16px; line-height: 1.3; margin: 0; }
+[data-review-hint] { margin: -8px 0 0; font-size: 13px; opacity: 0.75; }
+[data-review-controls] { display: grid; gap: 8px; }
+[data-review-panel-actions] { display: flex; gap: 8px; flex-wrap: wrap; }
+[data-review-group] { border-top: 1px solid ${V.line}; padding-top: 8px; }
+[data-review-group] > strong { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
+[data-review-item] { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+button[data-review-open] { flex: 1; min-width: 0; padding: 4px 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+button[data-review-stale] { opacity: 0.65; font-style: italic; }
+
+[data-review-edit-panel] { position: fixed; z-index: 820; width: min(352px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
+  overflow: auto; background: ${V.bg}; border: 1px solid ${V.line}; border-radius: ${V.radius}; padding: 12px;
+  display: grid; gap: 8px; color: ${V.ink}; font-size: 14px; }
+[data-review-edit-panel] details { font-size: 13px; }
+[data-review-edit-panel] details p { white-space: pre-wrap; margin: 4px 0 0; max-height: 120px; overflow: auto; }
+
+[data-review-markers] { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 790; pointer-events: none; }
+button[data-review-marker] { position: absolute; width: 24px; height: 24px; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: 0; pointer-events: auto; font-size: 12px; font-weight: 600; line-height: 1;
+  background: ${V.accent}; color: ${V.accentInk}; box-shadow: 0 0 0 2px ${V.bg}; }
+
+:host([data-review-editing="solo"]) [data-review-main-panel] { display: none; }
+
+@media (max-width: 639px), (max-height: 559px) {
+  [data-review-dock] { left: 0; right: 0; bottom: var(--review-kb, 0px); max-width: none; align-items: stretch; gap: 0; }
+  [data-review-bar] { align-items: stretch; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: ${V.bg}; border-top: 1px solid ${V.line}; max-width: none; }
+  [data-review-bar-buttons] > button { flex: 1 1 0; min-width: 0; }
+  [data-review-status] { max-width: none; padding: 0; border: 0; background: transparent; }
+  [data-review-main-panel] { width: auto; max-height: 55vh; max-height: 55dvh; border-radius: 12px 12px 0 0; border-bottom: 0; padding: 12px 16px; }
+  [data-review-edit-panel] { left: 0 !important; right: 0 !important; top: auto !important; bottom: var(--review-kb, 0px);
+    width: auto; max-height: 60vh; max-height: 60dvh; border-radius: 12px 12px 0 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  [data-review-edit-panel] [data-review-panel-actions] > button { flex: 1 1 0; }
+  :host([data-review-editing]) [data-review-dock] { display: none; }
 }
+@media (max-height: 559px) and (min-width: 560px) {
+  [data-review-main-panel] { display: grid; grid-template-columns: 1fr 1.6fr; grid-template-rows: auto auto minmax(0, 1fr);
+    column-gap: 16px; row-gap: 8px; height: 46vh; height: 46dvh; max-height: none; }
+  [data-review-main-panel] > h2 { grid-column: 1; grid-row: 1; }
+  [data-review-main-panel] > [data-review-hint] { grid-column: 1; grid-row: 2; margin: 0; }
+  [data-review-main-panel] > [data-review-list] { grid-column: 1; grid-row: 3; }
+  [data-review-controls] { grid-column: 2; grid-row: 1 / 4; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 16px; }
+  [data-review-note] { grid-column: 1; }
+  [data-review-note-wrap] { grid-column: 1; display: grid; gap: 8px; }
+  [data-review-controls] > label { grid-column: 1; }
+  [data-review-controls] > [data-review-panel-actions] { grid-column: 2; grid-row: 1 / 5; flex-direction: column; flex-wrap: nowrap; align-content: stretch; }
+  [data-review-copy-fallback] { grid-column: 1 / -1; }
+  [data-review-edit-panel] { grid-template-columns: 1fr 1fr; align-items: start; column-gap: 16px; }
+  [data-review-edit-panel] > details { grid-column: 1; grid-row: 1; }
+  [data-review-edit-panel] > label { grid-column: 1; grid-row: 2; }
+  [data-review-edit-panel] > [data-review-panel-actions] { grid-column: 2; grid-row: 1 / 3; flex-direction: column; align-content: start; }
+}
+/* Touch: comfortable targets, and 16px fields so iOS does not zoom the page on focus. */
+@media (max-width: 639px), (max-height: 559px), (pointer: coarse) {
+  button:not([data-review-marker]) { min-height: 44px; }
+  summary { padding: 13px 0; }
+  input, textarea { font-size: 16px; }
+  input { min-height: 44px; }
+  button[data-review-marker]::after { content: ''; position: absolute; inset: -10px; }
+}
+`;
 
 function setEditable(el, on) {
   if (!on) { el.removeAttribute('contenteditable'); return; }
@@ -522,10 +597,60 @@ function setEditable(el, on) {
 
 const ENTER_SAVES = /^(H[1-5]|BUTTON|A|SUMMARY|LABEL|TH|DT|DD)$/;
 
-// The one place an edit session ends: listeners off, element not editable, panel gone. Unless the
-// caller already settled the element (`settled`: Save), the edit is cancelled, so unsaved typing
-// never stays on the page: the element goes back to its saved revision's text, or to its load-time
-// markup when it has none.
+const mainPanel = (ctx) => ctx.root.querySelector('[data-review-main-panel]');
+
+function setStatus(ctx, text) {
+  ctx.status.textContent = text;
+  return ctx.status;
+}
+
+// The one attribute CSS keys on while an element is edited: "dock" (phone sheet), "near" (beside
+// the element) or "solo" (beside the element, main panel hidden because it would be covered).
+function placeEdit(ctx, reveal = false) {
+  const session = ctx.edit;
+  if (!session) return;
+  const { win, host, root } = ctx;
+  const { el, panel } = session;
+  if (isCompact(win)) {
+    panel.style.top = '';
+    panel.style.left = '';
+    host.setAttribute('data-review-editing', 'dock');
+    if (reveal) revealAboveSheet(win, el, panel);
+    return;
+  }
+  host.setAttribute('data-review-editing', 'near'); // the main panel must be visible to be measured
+  const rect = el.getBoundingClientRect();
+  const w = panel.offsetWidth || 352;
+  const h = panel.offsetHeight || 200;
+  const farRight = Math.max(8, win.innerWidth - w - 8);
+  const below = rect.bottom + 8;
+  const above = rect.top - 8 - h;
+  let top = below + h > win.innerHeight - 8 && above >= 8 ? above : below;
+  top = Math.max(8, Math.min(top, win.innerHeight - h - 8));
+  let left = Math.min(Math.max(rect.left, 8), farRight);
+  const avoid = mainPanel(ctx)?.getBoundingClientRect();
+  if (avoid && avoid.width > 0 && top < avoid.bottom && top + h > avoid.top && left < avoid.right && left + w > avoid.left) {
+    if (avoid.right + 8 <= farRight) left = avoid.right + 8;
+    else host.setAttribute('data-review-editing', 'solo');
+  }
+  panel.style.top = `${top}px`;
+  panel.style.left = `${left}px`;
+}
+
+// Scroll the page just enough that the edited element is not under the bottom sheet or the keyboard.
+function revealAboveSheet(win, el, panel) {
+  const vv = win.visualViewport;
+  const top = (vv?.offsetTop ?? 0) + 8;
+  const bottom = (vv ? vv.offsetTop + vv.height : win.innerHeight) - panel.offsetHeight - 8;
+  const rect = el.getBoundingClientRect();
+  if (rect.top >= top && rect.bottom <= bottom) return;
+  win.scrollBy?.({ top: rect.top - top, behavior: 'auto' });
+}
+
+// The one place an edit session ends: listeners off, element not editable, panel gone, the
+// layout attribute cleared. Unless the caller already settled the element (`settled`: Save), the
+// edit is cancelled, so unsaved typing never stays on the page: the element goes back to its saved
+// revision's text, or to its load-time markup when it has none.
 function endEdit(ctx, settled = false) {
   const session = ctx.edit;
   if (!session) return;
@@ -535,6 +660,7 @@ function endEdit(ctx, settled = false) {
   el.removeEventListener('paste', onPaste);
   setEditable(el, false);
   panel.remove();
+  ctx.host.removeAttribute('data-review-editing');
   if (settled) return;
   const path = win_path(ctx.doc);
   const selector = cssPath(el);
@@ -542,9 +668,14 @@ function endEdit(ctx, settled = false) {
   else restoreOriginal(el);
 }
 
-// `ctx` is the per-init context built by initReview: { doc, win, cfg, state, persist, refresh, isOn, markerItems, edit }.
+// After an edit closes, focus goes to that revision's marker or, failing that, the toggle: never to <body>.
+function refocus(ctx, el) {
+  (ctx.markerItems.find((item) => item.el === el)?.button ?? ctx.fab).focus?.();
+}
+
+// `ctx` is the per-init context built by initReview.
 function openEditPanel(ctx, el) {
-  const { doc, win, state, persist, refresh, cfg } = ctx;
+  const { doc, state, persist, refresh, cfg, root } = ctx;
   endEdit(ctx);
   remember(el);
   const path = win_path(doc);
@@ -552,7 +683,10 @@ function openEditPanel(ctx, el) {
   const find = () => state.revisions.find((rev) => rev.path === path && rev.selector === selector);
   const existing = find();
   const revisionId = existing?.id;
-  const panel = panelNear(el.getBoundingClientRect(), win, mainPanel(ctx)?.getBoundingClientRect());
+  const panel = doc.createElement('div');
+  panel.setAttribute('data-review-edit-panel', '');
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', cfg.tr('edit.title'));
   panel.innerHTML = `
     <details><summary>${escapeHtml(cfg.tr('edit.original'))}</summary><p data-review-orig></p></details>
     <label>${escapeHtml(cfg.tr('edit.comment'))}<textarea data-review-comment rows="2"></textarea></label>
@@ -568,16 +702,28 @@ function openEditPanel(ctx, el) {
     panel.querySelector('[data-review-delete]').hidden = false;
   }
 
+  // Remember whether focus is in this edit, so closing it can hand focus back (see refocus).
+  const closing = () => {
+    const had = el === doc.activeElement || panel.contains(root.activeElement);
+    return () => { if (had) refocus(ctx, el); };
+  };
+  const cancel = () => {
+    const back = closing();
+    endEdit(ctx);
+    back();
+  };
   const save = () => {
+    const back = closing();
     saveRevision(doc, state, el, { proposed: textOf(el), comment: commentField.value });
     endEdit(ctx, true);
     persist();
     refresh();
+    back();
   };
   const onKey = (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      endEdit(ctx);
+      cancel();
     } else if (event.key === 'Enter' && ENTER_SAVES.test(el.tagName)) {
       event.preventDefault();
       save();
@@ -590,27 +736,25 @@ function openEditPanel(ctx, el) {
   ctx.edit = { el, panel, onKey, onPaste, snapshot: el.innerHTML };
 
   panel.querySelector('[data-review-save]').addEventListener('click', save);
-  panel.querySelector('[data-review-cancel]').addEventListener('click', () => endEdit(ctx));
+  panel.querySelector('[data-review-cancel]').addEventListener('click', cancel);
   panel.querySelector('[data-review-delete]').addEventListener('click', () => {
+    const back = closing();
     // By id, at action time: a storage event or shared merge may have replaced the revision objects.
     state.revisions = state.revisions.filter((rev) => rev.id !== revisionId);
     endEdit(ctx); // no revision left, so the element goes back to its original markup
     persist();
     refresh();
+    back();
   });
-  doc.body.appendChild(panel);
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+  });
+  root.appendChild(panel);
   setEditable(el, true);
   el.addEventListener('keydown', onKey);
   el.addEventListener('paste', onPaste);
-  el.focus();
-}
-
-const mainPanel = (ctx) => ctx.doc.querySelector('[data-review-main-panel]');
-
-function setStatus(ctx, text) {
-  const status = mainPanel(ctx)?.querySelector('[data-review-status]');
-  if (status) status.textContent = text;
-  return status;
+  el.focus({ preventScroll: true });
+  placeEdit(ctx, true);
 }
 
 // Open a revision for editing: the edit panel for an element, the note input for a page note,
@@ -643,6 +787,7 @@ function openNote(ctx, rev) {
   wrap.dataset.reviewNoteFor = forId;
   const input = doc.createElement('textarea');
   input.setAttribute('data-review-note-input', '');
+  input.setAttribute('aria-label', cfg.tr('panel.note'));
   input.placeholder = cfg.tr('panel.note');
   input.rows = 2;
   input.value = rev?.comment ?? '';
@@ -661,7 +806,7 @@ function openNote(ctx, rev) {
     refresh();
   });
   wrap.append(input, save);
-  panel.insertBefore(wrap, panel.querySelector('[data-review-status]'));
+  panel.querySelector('[data-review-note]').after(wrap);
   input.focus();
 }
 
@@ -712,15 +857,14 @@ function positionMarkers(ctx) {
 
 // One numbered badge per element revision of this page whose element resolves; only while review mode is on.
 function renderMarkers(ctx) {
-  const { doc, state, cfg } = ctx;
-  let box = doc.querySelector('[data-review-markers]');
+  const { doc, state, cfg, root } = ctx;
+  let box = root.querySelector('[data-review-markers]');
   ctx.markerItems = [];
   if (!ctx.isOn()) { box?.remove(); return; }
   if (!box) {
     box = doc.createElement('div');
-    box.setAttribute('data-review-ui', '');
     box.setAttribute('data-review-markers', '');
-    doc.body.appendChild(box);
+    root.appendChild(box);
   }
   box.replaceChildren();
   const here = win_path(doc);
@@ -731,7 +875,6 @@ function renderMarkers(ctx) {
     const n = numberOf(state, rev);
     const button = doc.createElement('button');
     button.type = 'button';
-    button.setAttribute('data-review-ui', '');
     button.setAttribute('data-review-marker', rev.id);
     button.setAttribute('aria-label', cfg.tr('marker.label', { n }));
     button.textContent = String(n);
@@ -745,62 +888,94 @@ function renderMarkers(ctx) {
 // Copy text to the clipboard; when that is unavailable or refused, show it selected in a readonly textarea.
 async function copyOrFallback(ctx, text, onCopied) {
   const panel = mainPanel(ctx);
-  panel?.querySelector('[data-review-copy-fallback]')?.remove();
+  ctx.root.querySelector('[data-review-copy-fallback]')?.remove();
   let copied = false;
   try {
     await ctx.win.navigator.clipboard.writeText(text);
     copied = true;
   } catch { /* missing API or refused: fall through to manual copy */ }
   if (copied) { onCopied(); return; }
-  const status = setStatus(ctx, ctx.cfg.tr('status.copy_manual'));
-  if (!status) return;
+  setStatus(ctx, ctx.cfg.tr('status.copy_manual'));
+  if (!panel) return;
   const area = ctx.doc.createElement('textarea');
   area.setAttribute('data-review-copy-fallback', '');
+  area.setAttribute('aria-label', ctx.cfg.tr('status.copy_manual'));
   area.readOnly = true;
   area.rows = 6;
   area.value = text;
-  status.after(area);
+  panel.append(area);
   area.focus();
   area.select();
 }
 
-function keyField(ctx) {
-  const { doc, state, persist, cfg } = ctx;
-  const label = doc.createElement('label');
-  const input = doc.createElement('input');
-  input.type = 'password';
-  input.setAttribute('data-review-key', '');
-  input.addEventListener('input', () => {
-    state.key = input.value;
-    persist();
+// Something to send and an endpoint: the preconditions of both Send and Share.
+function ready(ctx) {
+  if (!ctx.state.revisions.length) setStatus(ctx, ctx.cfg.tr('status.nothing'));
+  else if (!ctx.cfg.endpoint) setStatus(ctx, ctx.cfg.tr('status.no_endpoint'));
+  else return true;
+  return false;
+}
+
+// Run `job` with `button` disabled (the double-submit guard); a failure is shown in the status line.
+async function runGuarded(ctx, button, job) {
+  ctx.root.querySelector('[data-review-copy-fallback]')?.remove();
+  if (button.disabled || !ready(ctx)) return;
+  button.disabled = true;
+  setStatus(ctx, ctx.cfg.tr('status.sending'));
+  try { await job(); } catch (error) { setStatus(ctx, errorText(ctx.cfg, error)); } finally { button.disabled = false; }
+}
+
+function linkTo(ctx, href, text) {
+  const link = ctx.doc.createElement('a');
+  link.href = href;
+  link.textContent = text;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+// The single Send path, used by the bar's button whether review mode is on or off.
+function send(ctx) {
+  const { doc, win, state, cfg } = ctx;
+  return runGuarded(ctx, ctx.sendButton, async () => {
+    const data = await sendRevisions(cfg.endpoint, state, win.fetch.bind(win), cfg.tr('panel.anonymous'));
+    state.revisions = [];
+    // The page shows the deployed text again, so the next edit cites it.
+    doc.querySelectorAll('[data-review-edited]').forEach((el) => { if (el !== ctx.edit?.el) restoreOriginal(el); });
+    ctx.persist();
+    ctx.setOn(false); // also ends a half-finished edit, which then restores its element
+    if (ctx.disposed) return;
+    setStatus(ctx, cfg.tr('status.sent'));
+    // Only an http(s) URL becomes a link: the Worker's answer is data, not markup.
+    if (/^https?:\/\//i.test(data.url ?? '')) ctx.status.appendChild(linkTo(ctx, data.url, data.url));
+    else ctx.status.append(cfg.tr('status.sent_fallback'));
+    ctx.fab.focus?.(); // the Send button just disappeared
   });
-  label.append(cfg.tr('panel.key'), input);
-  return label;
 }
 
 function renderMainPanel(ctx) {
-  const { doc, win, state, persist, refresh, cfg } = ctx;
-  doc.querySelectorAll('[data-review-main-panel]').forEach((panel) => panel.remove());
+  const { doc, win, state, persist, refresh, cfg, root } = ctx;
+  root.querySelectorAll('[data-review-main-panel]').forEach((panel) => panel.remove());
   const panel = doc.createElement('div');
-  panel.setAttribute('data-review-ui', '');
   panel.setAttribute('data-review-main-panel', '');
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-labelledby', 'review-title');
   panel.innerHTML = `
-    <h2>${escapeHtml(cfg.tr('panel.title'))}</h2>
-    <label>${escapeHtml(cfg.tr('panel.reviewer'))}<input type="text" data-review-reviewer value="${escapeHtml(state.reviewer)}" /></label>
+    <h2 id="review-title">${escapeHtml(cfg.tr('panel.title'))}</h2>
+    <p data-review-hint>${escapeHtml(cfg.tr(isTouch(win) ? 'panel.hint_touch' : 'panel.hint'))}</p>
     <div data-review-list></div>
-    <div data-review-panel-actions>
+    <div data-review-controls>
       <button type="button" data-review-note data-review-quiet>${escapeHtml(cfg.tr('panel.note'))}</button>
-      <button type="button" data-review-send>${escapeHtml(cfg.tr('panel.send'))}</button>
-      <button type="button" data-review-share data-review-quiet>${escapeHtml(cfg.tr('panel.share'))}</button>
-      <button type="button" data-review-copy-prompt data-review-quiet>${escapeHtml(cfg.tr('panel.copy_prompt'))}</button>
-      <button type="button" data-review-download data-review-quiet>${escapeHtml(cfg.tr('panel.download'))}</button>
-    </div>
-    <div data-review-status role="status"></div>`;
-  if (!state.key) panel.querySelector('label').after(keyField(ctx));
-  doc.body.appendChild(panel);
+      <label>${escapeHtml(cfg.tr('panel.reviewer'))}<input type="text" data-review-reviewer autocomplete="name" value="${escapeHtml(state.reviewer)}" /></label>
+      <div data-review-panel-actions>
+        <button type="button" data-review-share data-review-quiet>${escapeHtml(cfg.tr('panel.share'))}</button>
+        <button type="button" data-review-copy-prompt data-review-quiet>${escapeHtml(cfg.tr('panel.copy_prompt'))}</button>
+        <button type="button" data-review-download data-review-quiet>${escapeHtml(cfg.tr('panel.download'))}</button>
+      </div>
+    </div>`;
+  ctx.dock.insertBefore(panel, ctx.bar);
   renderList(ctx);
 
-  const status = panel.querySelector('[data-review-status]');
   panel.querySelector('[data-review-reviewer]').addEventListener('input', (event) => {
     state.reviewer = event.target.value;
     persist();
@@ -824,7 +999,7 @@ function renderMainPanel(ctx) {
   });
   panel.querySelector('[data-review-note]').addEventListener('click', () => openNote(ctx));
   panel.querySelector('[data-review-download]').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(buildPayload(state), null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(buildPayload(state, cfg.tr('panel.anonymous')), null, 2)], { type: 'application/json' });
     const a = doc.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `review-${new Date().toISOString().slice(0, 10)}.json`;
@@ -832,80 +1007,34 @@ function renderMainPanel(ctx) {
     URL.revokeObjectURL(a.href);
   });
 
-  // Reviewer name, something to send and an endpoint: the preconditions of both Send and Share.
-  const ready = () => {
-    if (!state.reviewer.trim()) status.textContent = cfg.tr('status.need_reviewer');
-    else if (!state.revisions.length) status.textContent = cfg.tr('status.nothing');
-    else if (!cfg.endpoint) status.textContent = cfg.tr('status.no_endpoint');
-    else return true;
-    return false;
-  };
-  const fail = (error) => {
-    if (error?.status === 401) {
-      // Wrong or expired key: drop it so the key field comes back.
-      state.key = '';
-      persist();
-      if (!panel.querySelector('[data-review-key]')) panel.querySelector('label').after(keyField(ctx));
-    }
-    status.textContent = errorText(cfg, error);
-  };
-  // Run `job` with `button` disabled; a failure is shown through `fail`.
-  const guarded = (button, job) => async () => {
-    panel.querySelector('[data-review-copy-fallback]')?.remove();
-    if (!ready()) return;
-    button.disabled = true;
-    status.textContent = cfg.tr('status.sending');
-    try { await job(); } catch (error) { fail(error); } finally { button.disabled = false; }
-  };
-
-  const sendButton = panel.querySelector('[data-review-send]');
-  sendButton.addEventListener('click', guarded(sendButton, async () => {
-    const data = await sendRevisions(cfg.endpoint, state, win.fetch.bind(win));
-    state.revisions = [];
-    // The page shows the deployed text again, so the next edit cites it; a block being edited right now is left to its session.
-    doc.querySelectorAll('[data-review-edited]').forEach((el) => { if (el !== ctx.edit?.el) restoreOriginal(el); });
-    persist();
-    refresh();
-    status.textContent = cfg.tr('status.sent');
-    const link = doc.createElement('a');
-    link.href = data.url ?? '';
-    link.textContent = data.url || cfg.tr('status.sent_fallback');
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    status.appendChild(link);
-  }));
-
   const shareButton = panel.querySelector('[data-review-share]');
-  shareButton.addEventListener('click', guarded(shareButton, async () => {
-    const id = await shareRevisions(cfg.endpoint, state, win.fetch.bind(win));
+  shareButton.addEventListener('click', () => runGuarded(ctx, shareButton, async () => {
+    const id = await shareRevisions(cfg.endpoint, state, win.fetch.bind(win), cfg.tr('panel.anonymous'));
     const url = new URL(win.location.href);
     url.searchParams.delete(cfg.keyParam);
     url.searchParams.delete('review_key');
     url.searchParams.set('review', id);
     const href = url.toString();
     await copyOrFallback(ctx, href, () => {
-      status.textContent = cfg.tr('status.link_copied');
-      const link = doc.createElement('a');
-      link.href = href;
-      link.textContent = href;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      status.appendChild(link);
+      setStatus(ctx, cfg.tr('status.link_copied'));
+      ctx.status.appendChild(linkTo(ctx, href, href));
     });
   }));
 
   panel.querySelector('[data-review-copy-prompt]').addEventListener('click', async () => {
-    if (!state.revisions.length) { status.textContent = cfg.tr('status.nothing'); return; }
+    if (!state.revisions.length) { setStatus(ctx, cfg.tr('status.nothing')); return; }
     await copyOrFallback(ctx, buildPrompt(state, win.location.origin), () => {
-      status.textContent = cfg.tr('status.prompt_copied');
+      setStatus(ctx, cfg.tr('status.prompt_copied'));
     });
   });
 }
 
 // Localized text for a send failure. Server text is never shown; unknown codes fall back to the generic message.
+// A 401 always means the link's key is missing or wrong, whatever code the Worker attached.
 function errorText(cfg, error) {
-  const key = `error.${error?.code}`;
-  return cfg.tr(error?.code && Object.hasOwn(cfg.messages, key) ? key : 'error.send_failed');
+  const code = error?.status === 401 ? 'invalid_key' : error?.code;
+  const key = `error.${code}`;
+  return cfg.tr(code && Object.hasOwn(cfg.messages, key) ? key : 'error.send_failed');
 }
 
 function escapeHtml(text) {
@@ -937,8 +1066,9 @@ async function loadShared(ctx, id) {
 
 let cleanupReview = null;
 
+// Returns a function that removes the overlay and its listeners again.
 export function initReview(doc, win = doc.defaultView ?? globalThis.window, options = {}) {
-  if (!doc?.body) return;
+  if (!doc?.body) return undefined;
   cleanupReview?.();
   cleanupReview = null;
   // Each option falls back to a data attribute on the <script data-review-endpoint> tag, then to a default.
@@ -971,20 +1101,49 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   if (hadKey) persist();
   applyRevisions(doc, state);
 
-  const style = doc.createElement('style');
-  style.setAttribute('data-review-ui', '');
-  style.textContent = STYLES;
-  doc.head.appendChild(style);
-
+  // Page rules outrank :host, so the few properties that keep the host out of the page's layout are inline.
+  const host = doc.createElement('div');
+  host.setAttribute('data-review-ui', '');
+  host.setAttribute('data-review-host', '');
+  host.style.cssText = 'display: block !important; position: static !important; width: 0 !important; height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important;';
+  const root = host.attachShadow({ mode: 'open' });
+  const shadowStyle = doc.createElement('style');
+  shadowStyle.textContent = STYLES;
+  const dock = doc.createElement('div');
+  dock.setAttribute('data-review-dock', '');
+  const bar = doc.createElement('div');
+  bar.setAttribute('data-review-bar', '');
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', cfg.tr('fab.label'));
+  const status = doc.createElement('div');
+  status.setAttribute('data-review-status', '');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  const buttons = doc.createElement('div');
+  buttons.setAttribute('data-review-bar-buttons', '');
   const fab = doc.createElement('button');
   fab.type = 'button';
-  fab.setAttribute('data-review-ui', '');
   fab.setAttribute('data-review-fab', '');
   fab.setAttribute('aria-expanded', 'false');
-  doc.body.appendChild(fab);
+  const sendButton = doc.createElement('button');
+  sendButton.type = 'button';
+  sendButton.setAttribute('data-review-send', '');
+  sendButton.textContent = cfg.tr('bar.send');
+  sendButton.hidden = true;
+  buttons.append(fab, sendButton);
+  bar.append(status, buttons);
+  dock.append(bar);
+  root.append(shadowStyle, dock);
+  doc.body.appendChild(host);
+
+  const pageStyle = doc.createElement('style');
+  pageStyle.setAttribute('data-review-ui', '');
+  pageStyle.textContent = PAGE_STYLES;
+  doc.head.appendChild(pageStyle);
 
   const ctx = {
-    doc, win, cfg, state, persist, markerItems: [], disposed: false, edit: null,
+    doc, win, cfg, state, persist, host, root, dock, bar, status, fab, sendButton,
+    markerItems: [], disposed: false, edit: null,
     isOn: () => doc.documentElement.classList.contains('review-on'),
   };
   // The single refresh path: everything that depends on the revisions is re-rendered from `state`.
@@ -992,6 +1151,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     const n = state.revisions.length;
     const base = ctx.isOn() ? 'fab.label_close' : 'fab.label';
     fab.textContent = cfg.tr(n ? `${base}_count` : base, { n });
+    sendButton.hidden = n === 0;
+    bar.toggleAttribute('data-review-pending', n > 0);
     renderList(ctx);
     renderMarkers(ctx);
   };
@@ -1004,24 +1165,28 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
       if (!mainPanel(ctx)) renderMainPanel(ctx);
     } else {
       session('remove', onKey);
-      doc.querySelectorAll('[data-review-main-panel]').forEach((panel) => panel.remove());
+      root.querySelectorAll('[data-review-main-panel]').forEach((panel) => panel.remove());
       endEdit(ctx);
     }
     ctx.refresh();
   };
+  ctx.setOn = setOn;
   ctx.refresh();
 
   fab.addEventListener('click', () => setOn(!ctx.isOn()));
+  sendButton.addEventListener('click', () => send(ctx));
 
   const onClickCapture = (event) => {
     if (!ctx.isOn()) return;
+    // Clicks inside the shadow root are retargeted to the host, so this also covers the whole UI.
+    if (event.target?.closest?.('[data-review-ui]')) return;
     // Click inside the block being edited: move the caret, never navigate or reopen.
     if (event.target?.closest?.('[contenteditable]')) {
       event.preventDefault();
       return;
     }
     const el = event.target?.closest?.(EDITABLE);
-    if (!el || el.closest('[data-review-ui]')) return;
+    if (!el) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
@@ -1038,23 +1203,35 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   };
   win.addEventListener('storage', onStorage);
 
-  const onResize = () => positionMarkers(ctx);
+  const onResize = () => { positionMarkers(ctx); placeEdit(ctx); };
   win.addEventListener('resize', onResize);
-  const observer = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(onResize) : null;
+  const observer = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => positionMarkers(ctx)) : null;
   observer?.observe(doc.documentElement);
 
-  cleanupReview = () => {
+  // The on-screen keyboard shrinks only the visual viewport: lift bottom-docked UI by its height.
+  const vv = win.visualViewport;
+  const syncKeyboard = () => host.style.setProperty('--review-kb', `${keyboardInset(win)}px`);
+  const onViewportResize = () => { syncKeyboard(); placeEdit(ctx, true); };
+  vv?.addEventListener('resize', onViewportResize);
+  vv?.addEventListener('scroll', syncKeyboard);
+  if (vv) syncKeyboard();
+
+  const cleanup = () => {
+    if (ctx.disposed) return;
     ctx.disposed = true;
     endEdit(ctx);
     doc.removeEventListener('click', onClickCapture, true);
     win.removeEventListener('storage', onStorage);
     win.removeEventListener('resize', onResize);
+    vv?.removeEventListener('resize', onViewportResize);
+    vv?.removeEventListener('scroll', syncKeyboard);
     observer?.disconnect();
-    fab.remove();
-    style.remove();
-    doc.querySelectorAll('[data-review-main-panel], [data-review-edit-panel], [data-review-markers]').forEach((n) => n.remove());
+    host.remove();
+    pageStyle.remove();
     doc.documentElement.classList.remove('review-on');
+    if (cleanupReview === cleanup) cleanupReview = null;
   };
+  cleanupReview = cleanup;
 
   if (session('get', onKey) === '1' || sharedId) setOn(true);
   const pending = session('get', openKey);
@@ -1067,6 +1244,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     }
   }
   if (sharedId) loadShared(ctx, sharedId);
+  return cleanup;
 }
 
 if (typeof document !== 'undefined') initReview(document, window);

@@ -9,6 +9,7 @@ import {
   cssPath,
   buildPrompt,
   initReview,
+  keyboardInset,
   mergeShared,
   numberOf,
   pageNote,
@@ -20,6 +21,12 @@ import {
   shareRevisions,
   writeStore,
 } from '../src/overlay.js';
+
+
+// The overlay UI lives in a shadow root; page elements stay in the light DOM.
+const host = () => document.querySelector<HTMLElement>('[data-review-host]')!;
+const ui = <T extends Element = HTMLElement>(selector: string) => (host()?.shadowRoot?.querySelector<T>(selector) ?? null) as T | null;
+const uiAll = <T extends Element = HTMLElement>(selector: string) => Array.from(host()?.shadowRoot?.querySelectorAll<T>(selector) ?? []);
 
 function state(overrides: Partial<{ reviewer: string; key: string; revisions: unknown[] }> = {}) {
   return { reviewer: '', key: '', revisions: [] as any[], ...overrides };
@@ -184,7 +191,7 @@ describe('review overlay UI', () => {
   }
 
   function enterReview() {
-    document.querySelector<HTMLButtonElement>('[data-review-fab]')!.click();
+    ui<HTMLButtonElement>('[data-review-fab]')!.click();
   }
 
   beforeEach(() => {
@@ -204,13 +211,13 @@ describe('review overlay UI', () => {
     enterReview();
     const el = document.getElementById('p1')!;
     el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(document.querySelector('[data-review-edit-panel]')).toBeTruthy();
+    expect(ui('[data-review-edit-panel]')).toBeTruthy();
     expect(el.getAttribute('contenteditable')).toBe('plaintext-only');
     el.textContent = 'Testo modificato dal revisore';
     // Clicking inside the edited block (e.g. to move the caret) must not reopen the panel.
     el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(document.querySelectorAll('[data-review-edit-panel]')).toHaveLength(1);
-    document.querySelector<HTMLButtonElement>('[data-review-save]')!.click();
+    expect(uiAll('[data-review-edit-panel]')).toHaveLength(1);
+    ui<HTMLButtonElement>('[data-review-save]')!.click();
     const stored = readStore(localStorage);
     expect(stored.revisions).toHaveLength(1);
     expect(stored.revisions[0].original).toBe("Testo originale con un po' di testo");
@@ -225,7 +232,7 @@ describe('review overlay UI', () => {
     const el = document.getElementById('p1')!;
     el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     el.innerHTML = 'Testo riscritto senza link';
-    document.querySelector<HTMLButtonElement>('[data-review-cancel]')!.click();
+    ui<HTMLButtonElement>('[data-review-cancel]')!.click();
     expect(el.querySelector('a')).not.toBeNull();
     expect(el.innerHTML).toBe(`Vedi <a href="/contatti">i contatti</a> per orari.`);
   });
@@ -241,13 +248,13 @@ describe('review overlay UI', () => {
     expect(el.textContent).toBe('Testo già modificato');
     expect(el.querySelector('a')).toBeNull(); // applied text flattens markup
     enterReview();
-    document.querySelector<HTMLButtonElement>('[data-review-del]')!.click();
+    ui<HTMLButtonElement>('[data-review-del]')!.click();
     expect(el.innerHTML).toBe(`Vedi <a href="/contatti">i contatti</a> per orari.`);
     expect(el.hasAttribute('data-review-edited')).toBe(false);
     expect(readStore(localStorage).revisions).toHaveLength(0);
   });
 
-  it('a 401 clears the stored key so the key field comes back', async () => {
+  it('a 401 shows the new-link message, keeps the key and the drafts, and there is no key field', async () => {
     document.body.innerHTML = `<main><p id="p1">Testo</p></main>
       <script type="module" src="/js/overlay.js" data-review-endpoint="https://w.example"></script>`;
     seed([{
@@ -256,19 +263,39 @@ describe('review overlay UI', () => {
     }]);
     initReview(document, window);
     enterReview();
+    expect(ui('[data-review-key]')).toBeNull();
     vi.stubGlobal('fetch', vi.fn(async () => ({
       status: 401,
       json: async () => ({ code: 'invalid_key', error: 'Invalid review key' }),
     })));
     try {
-      document.querySelector<HTMLButtonElement>('[data-review-send]')!.click();
+      ui<HTMLButtonElement>('[data-review-send]')!.click();
       await vi.waitFor(() => {
-        expect(document.querySelector('[data-review-main-panel] [data-review-key]')).toBeTruthy();
+        expect(ui('[data-review-status]')!.textContent).toBe(MESSAGES.en['error.invalid_key']);
       });
-      const status = document.querySelector('[data-review-main-panel] [data-review-status]')!;
-      expect(status.textContent).toBe(MESSAGES.en['error.invalid_key']);
-      expect(readStore(localStorage).key).toBe('');
+      expect(MESSAGES.en['error.invalid_key']).toContain('Ask for a new review link');
+      expect(ui('[data-review-key]')).toBeNull();
+      expect(readStore(localStorage).key).toBe('segreta'); // stays in storage
       expect(readStore(localStorage).revisions).toHaveLength(1); // kept
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a 401 with an unknown or missing code still gets the new-link message, in italian too', async () => {
+    document.body.innerHTML = `<main><p id="p1">Text</p></main>
+      <script data-review-endpoint="https://w.example"></script>`;
+    seed([{
+      id: 'r1', path: '/', pageTitle: 't', selector: '#p1', section: '', tag: 'p',
+      original: 'Text', proposed: 'New', comment: '', ts: 1,
+    }]);
+    initReview(document, window, { lang: 'it' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 401 })));
+    try {
+      ui<HTMLButtonElement>('[data-review-send]')!.click();
+      await vi.waitFor(() => {
+        expect(ui('[data-review-status]')!.textContent).toBe(MESSAGES.it['error.invalid_key']);
+      });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -279,7 +306,7 @@ describe('review overlay UI', () => {
   }]);
 
   function clickSend() {
-    document.querySelector<HTMLButtonElement>('[data-review-send]')!.click();
+    ui<HTMLButtonElement>('[data-review-send]')!.click();
   }
 
   it('renders italian when <html lang="it-IT">', () => {
@@ -287,16 +314,16 @@ describe('review overlay UI', () => {
     document.body.innerHTML = `<main><p id="p1">Testo</p></main>`;
     initReview(document, window);
     enterReview();
-    expect(document.querySelector('[data-review-main-panel]')!.textContent).toContain(MESSAGES.it['panel.title']);
-    expect(document.querySelector('[data-review-fab]')!.textContent).toBe(MESSAGES.it['fab.label_close']);
+    expect(ui('[data-review-main-panel]')!.textContent).toContain(MESSAGES.it['panel.title']);
+    expect(ui('[data-review-fab]')!.textContent).toBe(MESSAGES.it['fab.label_close']);
   });
 
   it('renders english by default and never a raw key', () => {
     document.documentElement.lang = 'de';
     initReview(document, window);
-    expect(document.querySelector('[data-review-fab]')!.textContent).toBe(MESSAGES.en['fab.label']);
+    expect(ui('[data-review-fab]')!.textContent).toBe(MESSAGES.en['fab.label']);
     enterReview();
-    const text = document.querySelector('[data-review-main-panel]')!.textContent!;
+    const text = ui('[data-review-main-panel]')!.textContent!;
     expect(text).toContain(MESSAGES.en['panel.title']);
     expect(text).not.toMatch(/\b[a-z_]+\.[a-z_]+\b/);
   });
@@ -312,7 +339,7 @@ describe('review overlay UI', () => {
     }]);
     initReview(document, window);
     enterReview();
-    const panel = document.querySelector('[data-review-main-panel]')!;
+    const panel = ui('[data-review-main-panel]')!;
     expect(panel.querySelector('img')).toBeNull();
     expect(panel.querySelector('#tagx')).toBeNull();
     expect(panel.textContent).toContain('<img src=x onerror="window.__x=1">');
@@ -321,9 +348,9 @@ describe('review overlay UI', () => {
 
   it('options.messages overrides a single string', () => {
     initReview(document, window, { messages: { 'fab.label': 'Proof' } });
-    expect(document.querySelector('[data-review-fab]')!.textContent).toBe('Proof');
+    expect(ui('[data-review-fab]')!.textContent).toBe('Proof');
     enterReview();
-    expect(document.querySelector('[data-review-main-panel]')!.textContent).toContain(MESSAGES.en['panel.title']);
+    expect(ui('[data-review-main-panel]')!.textContent).toContain(MESSAGES.en['panel.title']);
   });
 
   it('storageKey option isolates drafts', () => {
@@ -333,7 +360,7 @@ describe('review overlay UI', () => {
     enterReview();
     document.getElementById('p1')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     document.getElementById('p1')!.textContent = 'Changed';
-    document.querySelector<HTMLButtonElement>('[data-review-save]')!.click();
+    ui<HTMLButtonElement>('[data-review-save]')!.click();
     expect(readStore(localStorage).revisions).toHaveLength(0);
     expect(readStore(localStorage, 'custom').revisions).toHaveLength(1);
   });
@@ -343,7 +370,7 @@ describe('review overlay UI', () => {
     document.body.innerHTML = `<main><p id="p1">Testo</p></main>
       <script data-review-endpoint="" data-review-lang="it" data-review-key-param="chiave" data-review-storage-key="k"></script>`;
     initReview(document, window);
-    expect(document.querySelector('[data-review-fab]')!.textContent).toBe(MESSAGES.it['fab.label']);
+    expect(ui('[data-review-fab]')!.textContent).toBe(MESSAGES.it['fab.label']);
     expect(window.location.search).toBe('');
     expect(readStore(localStorage, 'k').key).toBe('abc');
     expect(readStore(localStorage).key).toBe('');
@@ -351,9 +378,10 @@ describe('review overlay UI', () => {
 
   it('every css variable has a fallback', () => {
     initReview(document, window);
-    const css = document.querySelector('style[data-review-ui]')!.textContent!;
-    expect(css).toContain('var(--review-');
-    expect(css).not.toMatch(/var\(--[a-z-]+\)/);
+    for (const css of [document.querySelector('style[data-review-ui]')!.textContent!, ui('style')!.textContent!]) {
+      expect(css).toContain('var(--review-');
+      expect(css).not.toMatch(/var\(--[a-z-]+\)/);
+    }
   });
 
   it('unknown error code or non-JSON response shows the generic message and keeps drafts', async () => {
@@ -367,21 +395,21 @@ describe('review overlay UI', () => {
       vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>error</html>', { status: 502 })));
       clickSend();
       await vi.waitFor(() => {
-        expect(document.querySelector('[data-review-status]')!.textContent).toBe(generic);
+        expect(ui('[data-review-status]')!.textContent).toBe(generic);
       });
       expect(readStore(localStorage).revisions).toHaveLength(1);
-      expect(document.querySelector<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false);
+      expect(ui<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false);
 
       vi.stubGlobal('fetch', vi.fn(async () => new Response(
         JSON.stringify({ code: 'brand_new_code', error: 'server text' }), { status: 400 },
       )));
-      document.querySelector('[data-review-status]')!.textContent = '';
+      ui('[data-review-status]')!.textContent = '';
       clickSend();
       await vi.waitFor(() => {
-        expect(document.querySelector('[data-review-status]')!.textContent).toBe(generic);
+        expect(ui('[data-review-status]')!.textContent).toBe(generic);
       });
       expect(readStore(localStorage).revisions).toHaveLength(1);
-      expect(document.querySelector<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false);
+      expect(ui<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -399,7 +427,7 @@ describe('review overlay UI', () => {
       )));
       clickSend();
       await vi.waitFor(() => {
-        expect(document.querySelector('[data-review-status]')!.textContent).toBe(MESSAGES.it['error.too_large']);
+        expect(ui('[data-review-status]')!.textContent).toBe(MESSAGES.it['error.too_large']);
       });
     } finally {
       vi.unstubAllGlobals();
@@ -418,7 +446,7 @@ describe('review overlay UI', () => {
       )));
       clickSend();
       await vi.waitFor(() => {
-        expect(document.querySelector('[data-review-status] a')?.getAttribute('href')).toBe('https://github.com/owner/site/issues/1');
+        expect(ui('[data-review-status] a')?.getAttribute('href')).toBe('https://github.com/owner/site/issues/1');
       });
       expect(readStore(localStorage).revisions).toHaveLength(0);
     } finally {
@@ -443,9 +471,9 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
   function seed(revisions: unknown[] = [], extra: Record<string, unknown> = {}) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ reviewer: 'Marco', key: 'segreta', revisions, ...extra }));
   }
-  const fab = () => document.querySelector<HTMLButtonElement>('[data-review-fab]')!;
+  const fab = () => ui<HTMLButtonElement>('[data-review-fab]')!;
   const enterReview = () => fab().click();
-  const q = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+  const q = (selector: string) => (ui(selector) ?? document.querySelector<HTMLElement>(selector))!;
   const status = () => q('[data-review-status]').textContent;
   const fabText = () => fab().textContent;
   const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -485,11 +513,11 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     const input = q('[data-review-reviewer]') as HTMLInputElement;
     input.value = 'Typed name';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(0);
+    expect(uiAll('[data-review-open]')).toHaveLength(0);
     click(q('#p1'));
     q('#p1').textContent = 'Changed';
     q('[data-review-save]').click();
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(1);
+    expect(uiAll('[data-review-open]')).toHaveLength(1);
     expect(fabText()).toBe('Close review · 1');
     expect(q('[data-review-reviewer]')).toBe(input);
     expect(input.value).toBe('Typed name');
@@ -513,12 +541,12 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     seed([rev()]);
     initReview(document, window);
     enterReview();
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(1);
+    expect(uiAll('[data-review-open]')).toHaveLength(1);
+    expect(uiAll('[data-review-marker]')).toHaveLength(1);
     click(q('#p1'));
     q('[data-review-delete]').click();
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(0);
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(0);
+    expect(uiAll('[data-review-open]')).toHaveLength(0);
+    expect(uiAll('[data-review-marker]')).toHaveLength(0);
     expect(fabText()).toBe('Close review');
   });
 
@@ -526,18 +554,19 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     seed([note(), rev(), rev({ id: 'r2', selector: '#p2', original: 'Second', proposed: 'Second edited' }),
       rev({ id: 'r3', path: '/other' })]);
     initReview(document, window);
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(0);
+    expect(uiAll('[data-review-marker]')).toHaveLength(0);
     enterReview();
-    const markers = Array.from(document.querySelectorAll<HTMLElement>('[data-review-marker]'));
+    const markers = Array.from(uiAll<HTMLElement>('[data-review-marker]'));
     expect(markers.map((m) => [m.dataset.reviewMarker, m.textContent])).toEqual([['r1', '2'], ['r2', '3']]);
     expect(markers[0].tagName).toBe('BUTTON');
-    expect(markers[0].hasAttribute('data-review-ui')).toBe(true);
+    expect((markers[0].getRootNode() as ShadowRoot).host).toBe(host());
+    expect(host().hasAttribute('data-review-ui')).toBe(true);
     expect(markers[0].getAttribute('aria-label')).toBe('Change 2: open');
-    expect(markers[0].closest('[data-review-ui][data-review-markers]')!.parentElement).toBe(document.body);
+    expect(markers[0].closest('[data-review-markers]')!.parentNode).toBe(host().shadowRoot);
     expect(q('#p1').querySelector('[data-review-marker]')).toBeNull();
     enterReview();
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(0);
-    expect(document.querySelector('[data-review-markers]')).toBeNull();
+    expect(uiAll('[data-review-marker]')).toHaveLength(0);
+    expect(ui('[data-review-markers]')).toBeNull();
   });
 
   it('numberOf counts per page, notes included, in state order', () => {
@@ -555,7 +584,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     q('#p1').getBoundingClientRect = () => box(300) as DOMRect;
     q('#p2').getBoundingClientRect = () => box(5000) as DOMRect;
     enterReview();
-    const [m1, m2] = Array.from(document.querySelectorAll<HTMLElement>('[data-review-marker]'));
+    const [m1, m2] = Array.from(uiAll<HTMLElement>('[data-review-marker]'));
     expect(m1.style.left).toBe('289px');
     expect(m1.style.top).toBe('39px');
     expect(parseFloat(m2.style.left)).toBeLessThanOrEqual(window.innerWidth - 22);
@@ -595,7 +624,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     expect(q('[data-review-delete]').hidden).toBe(false);
     expect(q('#p1').getAttribute('contenteditable')).toBeTruthy();
     q('[data-review-cancel]').click();
-    expect(document.querySelector('[data-review-edit-panel]')).toBeNull();
+    expect(ui('[data-review-edit-panel]')).toBeNull();
     const scroll = vi.fn();
     (Element.prototype as any).scrollIntoView = scroll;
     try {
@@ -605,7 +634,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       delete (Element.prototype as any).scrollIntoView;
     }
     expect((q('[data-review-comment]') as HTMLTextAreaElement).value).toBe('why');
-    expect(document.querySelectorAll('[data-review-edit-panel]')).toHaveLength(1);
+    expect(uiAll('[data-review-edit-panel]')).toHaveLength(1);
   });
 
   it('a row for another page stores the pending id and navigates; init on that path opens it', () => {
@@ -622,7 +651,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     initReview(document, window);
     expect(sessionStorage.getItem(`${STORAGE_KEY}:open`)).toBeNull();
     expect(document.documentElement.classList.contains('review-on')).toBe(true);
-    expect(document.querySelector('[data-review-edit-panel]')).toBeTruthy();
+    expect(ui('[data-review-edit-panel]')).toBeTruthy();
     expect((q('[data-review-comment]') as HTMLTextAreaElement).value).toBe('why');
   });
 
@@ -632,20 +661,20 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     initReview(document, window);
     expect(sessionStorage.getItem(`${STORAGE_KEY}:open`)).toBeNull();
     expect(document.documentElement.classList.contains('review-on')).toBe(false);
-    expect(document.querySelector('[data-review-edit-panel]')).toBeNull();
+    expect(ui('[data-review-edit-panel]')).toBeNull();
   });
 
   it('flags a stale row, only reports it on click, and survives an invalid selector', () => {
     seed([rev({ id: 'gone', selector: '#nope' }), rev({ id: 'bad', selector: 'p:nth-of-type(' }), rev()]);
     expect(() => initReview(document, window)).not.toThrow();
     enterReview();
-    const stale = document.querySelectorAll('[data-review-stale]');
+    const stale = uiAll('[data-review-stale]');
     expect(stale).toHaveLength(2);
     expect(stale[0].textContent).toContain(MESSAGES.en['panel.stale']);
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(1);
+    expect(uiAll('[data-review-marker]')).toHaveLength(1);
     (stale[0] as HTMLElement).click();
     expect(status()).toBe(MESSAGES.en['panel.stale']);
-    expect(document.querySelector('[data-review-edit-panel]')).toBeNull();
+    expect(ui('[data-review-edit-panel]')).toBeNull();
     expect(() => (stale[1] as HTMLElement).click()).not.toThrow();
   });
 
@@ -661,14 +690,14 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     const stored = readStore(localStorage).revisions;
     expect(stored.map((r: any) => r.id)).toEqual(['r1', 'n1', 'r2']);
     expect(stored[1].comment).toBe('a better note');
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(3);
+    expect(uiAll('[data-review-open]')).toHaveLength(3);
   });
 
   it('the panel has no Close button and no close message key', () => {
     seed();
     initReview(document, window);
     enterReview();
-    expect(document.querySelector('[data-review-close]')).toBeNull();
+    expect(ui('[data-review-close]')).toBeNull();
     expect(Object.keys(MESSAGES.en)).not.toContain('panel.close');
     expect(Object.keys(MESSAGES.it)).not.toContain('panel.close');
   });
@@ -686,11 +715,11 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       enterReview();
       expect(fabText()).toBe(labels[1]);
       expect(fab().getAttribute('aria-expanded')).toBe('true');
-      expect(document.querySelector('[data-review-main-panel]')).toBeTruthy();
+      expect(ui('[data-review-main-panel]')).toBeTruthy();
       enterReview();
       expect(fab().getAttribute('aria-expanded')).toBe('false');
-      expect(document.querySelector('[data-review-main-panel]')).toBeNull();
-      expect(document.querySelector('[data-review-markers]')).toBeNull();
+      expect(ui('[data-review-main-panel]')).toBeNull();
+      expect(ui('[data-review-markers]')).toBeNull();
       expect(fabText()).toBe(labels[0]);
       sessionStorage.clear();
     }
@@ -706,9 +735,9 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     initReview(document, window);
     enterReview();
     click(q('#p2'));
-    expect(document.querySelector('[data-review-edit-panel]')).toBeTruthy();
+    expect(ui('[data-review-edit-panel]')).toBeTruthy();
     enterReview();
-    expect(document.querySelector('[data-review-edit-panel]')).toBeNull();
+    expect(ui('[data-review-edit-panel]')).toBeNull();
   });
 
   it('restores review mode from sessionStorage and forgets it when turned off', () => {
@@ -716,8 +745,8 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     sessionStorage.setItem(`${STORAGE_KEY}:on`, '1');
     initReview(document, window);
     expect(document.documentElement.classList.contains('review-on')).toBe(true);
-    expect(document.querySelector('[data-review-main-panel]')).toBeTruthy();
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(1);
+    expect(ui('[data-review-main-panel]')).toBeTruthy();
+    expect(uiAll('[data-review-marker]')).toHaveLength(1);
     expect(fab().getAttribute('aria-expanded')).toBe('true');
     enterReview();
     expect(sessionStorage.getItem(`${STORAGE_KEY}:on`)).toBeNull();
@@ -734,7 +763,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     click(q('#p1'));
     q('#p1').textContent = 'Changed';
     expect(() => q('[data-review-save]').click()).not.toThrow();
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(1);
+    expect(uiAll('[data-review-open]')).toHaveLength(1);
     enterReview();
     expect(document.documentElement.classList.contains('review-on')).toBe(false);
   });
@@ -744,23 +773,23 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new Error('denied'); });
     expect(() => initReview(document, window)).not.toThrow();
     enterReview();
-    expect(document.querySelector('[data-review-main-panel]')).toBeTruthy();
+    expect(ui('[data-review-main-panel]')).toBeTruthy();
   });
 
   it('a storage event from another tab updates the list', () => {
     seed([rev()]);
     initReview(document, window);
     enterReview();
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(1);
+    expect(uiAll('[data-review-open]')).toHaveLength(1);
     seed([rev(), rev({ id: 'r2', selector: '#p2', original: 'Second', proposed: 'S2' })]);
     window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(2);
+    expect(uiAll('[data-review-open]')).toHaveLength(2);
     expect(fabText()).toBe('Close review · 2');
     expect(q('#p2').textContent).toBe('S2');
-    expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(2);
+    expect(uiAll('[data-review-marker]')).toHaveLength(2);
     seed([]);
     window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated' }));
-    expect(document.querySelectorAll('[data-review-open]')).toHaveLength(2);
+    expect(uiAll('[data-review-open]')).toHaveLength(2);
   });
 
   describe('agent prompt', () => {
@@ -862,7 +891,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
         q('[data-review-copy-prompt]').click();
         await vi.waitFor(() => expect(status()).toBe('Prompt copied.'));
         expect(writeText).toHaveBeenCalledWith(buildPrompt(readStore(localStorage) as any, window.location.origin));
-        expect(document.querySelector('[data-review-copy-fallback]')).toBeNull();
+        expect(ui('[data-review-copy-fallback]')).toBeNull();
       } finally {
         delete (navigator as any).clipboard;
       }
@@ -875,18 +904,18 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => { throw new Error('no'); }) }, configurable: true });
       try {
         q('[data-review-copy-prompt]').click();
-        await vi.waitFor(() => expect(document.querySelector('[data-review-copy-fallback]')).toBeTruthy());
+        await vi.waitFor(() => expect(ui('[data-review-copy-fallback]')).toBeTruthy());
         const area = q('[data-review-copy-fallback]') as HTMLTextAreaElement;
         expect(area.readOnly).toBe(true);
         expect(area.value).toContain('You are applying a client');
         expect(area.selectionEnd - area.selectionStart).toBe(area.value.length);
-        expect(status()).toBe('Copy the text below.');
+        expect(status()).toBe(MESSAGES.en['status.copy_manual']);
       } finally {
         delete (navigator as any).clipboard;
       }
-      document.querySelector('[data-review-copy-fallback]')!.remove();
+      ui('[data-review-copy-fallback]')!.remove();
       q('[data-review-copy-prompt]').click();
-      await vi.waitFor(() => expect(document.querySelector('[data-review-copy-fallback]')).toBeTruthy());
+      await vi.waitFor(() => expect(ui('[data-review-copy-fallback]')).toBeTruthy());
     });
 
     it('reports nothing to copy without revisions', () => {
@@ -960,23 +989,30 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       }
     });
 
-    it('applies the same preconditions as send and a 401 clears the key', async () => {
+    it('applies the same preconditions as send; a 401 shows the new-link message and keeps the key', async () => {
       document.body.innerHTML += '<script data-review-endpoint="https://w.example"></script>';
-      seed([rev()], { reviewer: '' });
-      initReview(document, window);
-      enterReview();
-      q('[data-review-share]').click();
-      expect(status()).toBe(MESSAGES.en['status.need_reviewer']);
       seed([rev()]);
-      sessionStorage.clear();
-      document.body.innerHTML = PAGE + '<script data-review-endpoint="https://w.example"></script>';
       initReview(document, window);
       vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'invalid_key', error: 'x' }), { status: 401 })));
       enterReview();
       q('[data-review-share]').click();
-      await vi.waitFor(() => expect(document.querySelector('[data-review-key]')).toBeTruthy());
-      expect(status()).toBe(MESSAGES.en['error.invalid_key']);
-      expect(readStore(localStorage).key).toBe('');
+      await vi.waitFor(() => expect(status()).toBe(MESSAGES.en['error.invalid_key']));
+      expect(document.querySelector('[data-review-key]')).toBeNull();
+      expect(ui('[data-review-key]')).toBeNull();
+      expect(readStore(localStorage).key).toBe('segreta');
+    });
+
+    it('shares with the anonymous fallback when the name is empty', async () => {
+      document.body.innerHTML += '<script data-review-endpoint="https://w.example"></script>';
+      seed([rev()], { reviewer: '' });
+      const fetchSpy = okShare();
+      vi.stubGlobal('fetch', fetchSpy);
+      initReview(document, window);
+      enterReview();
+      q('[data-review-share]').click();
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+      const [, options] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+      expect(JSON.parse(options.body as string).reviewer).toBe('Anonymous');
     });
 
     it('without revisions or endpoint it shows the send messages', () => {
@@ -1055,7 +1091,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       expect((fetchSpy.mock.calls[0] as unknown as [string])[0]).toBe(`https://w.example/r/${ID}`);
       expect(document.documentElement.classList.contains('review-on')).toBe(true);
       expect(q('#p1').textContent).toBe('Shared text');
-      expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(1);
+      expect(uiAll('[data-review-marker]')).toHaveLength(1);
       expect(readStore(localStorage).revisions).toHaveLength(1);
       expect(readStore(localStorage).reviewer).toBe('');
       expect(fabText()).toBe('Close review · 1');
@@ -1069,7 +1105,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       initReview(document, window);
       await vi.waitFor(() => expect(status()).toBe(MESSAGES.en['error.share_not_found']));
       expect(document.documentElement.classList.contains('review-on')).toBe(true);
-      expect(document.querySelector('[data-review-main-panel]')).toBeTruthy();
+      expect(ui('[data-review-main-panel]')).toBeTruthy();
       expect(readStore(localStorage).revisions.map((r: any) => r.id)).toEqual(['mine']);
     });
 
@@ -1089,7 +1125,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
         initReview(document, window);
         await vi.waitFor(() => expect(status()).not.toBe(''));
         expect(readStore(localStorage).revisions).toHaveLength(0);
-        expect(document.querySelector('[data-review-main-panel]')).toBeTruthy();
+        expect(ui('[data-review-main-panel]')).toBeTruthy();
       }
       expect(status()).toBe(MESSAGES.en['error.share_unavailable']);
     });
@@ -1134,7 +1170,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       expect(() => initReview(document, window)).not.toThrow();
       expect(readStore(localStorage).revisions.map((r: any) => r.id)).toEqual(['r1']);
       enterReview();
-      expect(document.querySelectorAll('[data-review-open]')).toHaveLength(1);
+      expect(uiAll('[data-review-open]')).toHaveLength(1);
       // the limits are the Worker's: an entry at the limit stays
       seed([rev({ original: 'x'.repeat(5000), comment: 'y'.repeat(2000), section: 's'.repeat(200) })]);
       expect(readStore(localStorage).revisions).toHaveLength(1);
@@ -1184,7 +1220,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
         expect(q('#p1').textContent).toBe('First edited');
         expect(q('#p1').hasAttribute('contenteditable')).toBe(false);
         expect(readStore(localStorage).revisions).toHaveLength(1);
-        expect(document.querySelectorAll('[data-review-edit-panel]')).toHaveLength(1);
+        expect(uiAll('[data-review-edit-panel]')).toHaveLength(1);
       });
 
       it('a marker restores an element that has no revision to its original markup', () => {
@@ -1254,7 +1290,9 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       expect(document.querySelectorAll('[data-review-edited]')).toHaveLength(0);
       expect(q('#h').innerHTML).toBe('Title <em>x</em>');
       expect(q('#p1').textContent).toBe('First');
+      expect(document.documentElement.classList.contains('review-on')).toBe(false);
       // editing the same element again cites the deployed text
+      enterReview();
       click(q('#p1'));
       typeInto(q('#p1'), 'First again');
       q('[data-review-save]').click();
@@ -1269,8 +1307,8 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       seed([rev()]); // same revision, fresh objects
       window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
       q('[data-review-delete]').click();
-      expect(document.querySelectorAll('[data-review-open]')).toHaveLength(0);
-      expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(0);
+      expect(uiAll('[data-review-open]')).toHaveLength(0);
+      expect(uiAll('[data-review-marker]')).toHaveLength(0);
       expect(readStore(localStorage).revisions).toHaveLength(0);
       expect(q('#p1').textContent).toBe('First');
     });
@@ -1295,7 +1333,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       expect(document.querySelector('[contenteditable]')).toBeTruthy();
       initReview(document, window);
       expect(document.querySelector('[contenteditable]')).toBeNull();
-      expect(document.querySelector('[data-review-edit-panel]')).toBeNull();
+      expect(ui('[data-review-edit-panel]')).toBeNull();
     });
 
     it('item 7: one paste inserts once however often the element was opened', () => {
@@ -1328,12 +1366,14 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       initReview(document, window);
       enterReview();
       expect(status()).toBe('');
-      seed([rev({ id: 'ui', selector: '[data-review-status]', original: '', proposed: 'HACKED', section: '', tag: 'div' })]);
+      // The UI sits in a shadow root, so a page selector cannot even reach it; the host itself is refused too.
+      seed([rev({ id: 'ui', selector: '[data-review-host]', original: '', proposed: 'HACKED', section: '', tag: 'div' }),
+        rev({ id: 'ui2', selector: '[data-review-status]', original: '', proposed: 'HACKED', section: '', tag: 'div' })]);
       window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
       expect(status()).toBe('');
-      expect(document.querySelectorAll('[data-review-marker]')).toHaveLength(0);
-      expect(document.querySelector('[data-review-stale]')).toBeTruthy();
-      expect(document.querySelector('[data-review-main-panel]')!.hasAttribute('data-review-edited')).toBe(false);
+      expect(uiAll('[data-review-marker]')).toHaveLength(0);
+      expect(ui('[data-review-stale]')).toBeTruthy();
+      expect(ui('[data-review-main-panel]')!.hasAttribute('data-review-edited')).toBe(false);
     });
 
     it('item 9: prompt headings are flattened and cut to the worker limits', () => {
@@ -1354,12 +1394,12 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
 
     it('item 11: only the list region scrolls', () => {
       initReview(document, window);
-      const css = document.querySelector('style[data-review-ui]')!.textContent!;
+      const css = ui('style')!.textContent!;
       const rule = (selector: string) => css.match(new RegExp(`${selector.replace(/[[\]]/g, '\\$&')}\\s*\\{([^}]*)\\}`))![1];
       const panel = rule('[data-review-main-panel]');
       expect(panel).toMatch(/display:\s*flex/);
       expect(panel).toMatch(/flex-direction:\s*column/);
-      expect(panel).toMatch(/max-height:\s*min\(60vh, 28rem\)/);
+      expect(panel).toMatch(/max-height:\s*min\(60vh, 448px\)/);
       expect(panel).not.toMatch(/overflow/);
       const list = rule('[data-review-list]');
       expect(list).toMatch(/overflow:\s*auto/);
@@ -1375,10 +1415,515 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       ]);
       initReview(document, window);
       enterReview();
-      const rows = Array.from(document.querySelectorAll('[data-review-open]')).map((r) => r.textContent);
+      const rows = Array.from(uiAll('[data-review-open]')).map((r) => r.textContent);
       expect(rows[0]).toBe('1. Fresh title');
       expect(rows[1]).toBe('2. Fresh');
       expect(rows[2]).toBe('3. Title — First edited');
+    });
+  });
+});
+
+describe('review overlay: shadow root, bar, compact layout', () => {
+  const PAGE = `<main><h1 id="h">Title</h1><p id="p1">First</p><p id="p2">Second</p></main>`;
+  const rev = (overrides: Record<string, unknown> = {}) => ({
+    id: 'r1', path: '/', pageTitle: 'T', selector: '#p1', section: 'Title', tag: 'p',
+    original: 'First', proposed: 'First edited', comment: '', ts: 1, ...overrides,
+  });
+  const seed = (revisions: unknown[] = [], extra: Record<string, unknown> = {}) =>
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ reviewer: 'Marco', key: 'segreta', revisions, ...extra }));
+  const fab = () => ui<HTMLButtonElement>('[data-review-fab]')!;
+  const send = () => ui<HTMLButtonElement>('[data-review-send]')!;
+  const toggle = () => fab().click();
+  const page = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+  const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const editing = () => host().getAttribute('data-review-editing');
+  const rect = (r: Partial<DOMRect>) => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect;
+  const ENDPOINT = '<script data-review-endpoint="https://w.example"></script>';
+
+  function stubMedia(match: (query: string) => boolean) {
+    (window as any).matchMedia = (query: string) => ({ media: query, matches: match(query), addEventListener() {}, removeEventListener() {} });
+  }
+
+  let stop: (() => void) | undefined;
+  beforeEach(() => {
+    stop?.();
+    stop = undefined;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    delete (window as any).matchMedia;
+    document.body.innerHTML = PAGE;
+    document.head.querySelectorAll('style[data-review-ui], script[data-review-endpoint]').forEach((n) => n.remove());
+    localStorage.clear();
+    sessionStorage.clear();
+    document.documentElement.classList.remove('review-on');
+    document.documentElement.removeAttribute('lang');
+    window.history.replaceState(null, '', '/');
+  });
+  const start = (options = {}) => { stop = initReview(document, window, options); return stop; };
+
+  describe('structure', () => {
+    it('mounts one host with an open shadow root holding bar, status and styles', () => {
+      seed();
+      start();
+      const h = host();
+      expect(h.parentElement).toBe(document.body);
+      expect(h.hasAttribute('data-review-ui')).toBe(true);
+      expect(h.shadowRoot).toBeTruthy();
+      expect(document.querySelectorAll('[data-review-host]')).toHaveLength(1);
+      // nothing of the chrome leaks into the light DOM
+      expect(document.querySelector('[data-review-bar], [data-review-fab], [data-review-status], [data-review-main-panel]')).toBeNull();
+      const bar = ui('[data-review-bar]')!;
+      expect(bar.getAttribute('role')).toBe('group');
+      expect(bar.getAttribute('aria-label')).toBe('Review');
+      expect(bar.contains(fab())).toBe(true);
+      expect(bar.contains(send())).toBe(true);
+      const status = ui('[data-review-status]')!;
+      expect(bar.contains(status)).toBe(true);
+      expect(status.getAttribute('role')).toBe('status');
+      expect(status.getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('shadow styles reset the host, use px only and keep every --review-* hook', () => {
+      start();
+      const css = ui('style')!.textContent!;
+      expect(css).toMatch(/:host\s*\{\s*all:\s*initial;/);
+      expect(css).not.toMatch(/\d(\.\d+)?rem\b/);
+      for (const name of ['accent', 'ink', 'line', 'bg', 'font', 'accent-ink', 'surface', 'radius']) {
+        expect(css).toContain(`var(--review-${name},`);
+      }
+      expect(css).toContain('@media (max-width: 639px), (max-height: 559px)');
+      expect(css).toContain('env(safe-area-inset-bottom');
+    });
+
+    it('only page-element styles stay in the light DOM', () => {
+      start();
+      const light = document.head.querySelectorAll('style[data-review-ui]');
+      expect(light).toHaveLength(1);
+      const css = light[0].textContent!;
+      expect(css).toContain(':hover');
+      expect(css).toContain('[data-review-edited]');
+      expect(css).toContain('@media (hover: none)');
+      expect(css).not.toContain('[data-review-bar]');
+      expect(css).not.toContain('[data-review-main-panel]');
+    });
+
+    it('clicks on the UI are retargeted to the host, so the page guard ignores them', () => {
+      seed([rev()]);
+      start();
+      toggle();
+      const seen: EventTarget[] = [];
+      const spy = (event: Event) => seen.push(event.target!);
+      document.addEventListener('click', spy, true);
+      try {
+        ui('h2')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+      } finally {
+        document.removeEventListener('click', spy, true);
+      }
+      expect(seen).toEqual([host()]);
+      expect((seen[0] as Element).closest('[data-review-ui]')).toBe(host());
+      expect(ui('[data-review-edit-panel]')).toBeNull();
+      expect(page('#p1').hasAttribute('contenteditable')).toBe(false);
+    });
+
+    it('the main panel orders title, hint, list, note, optional name, secondary actions; no Send, no key', () => {
+      seed();
+      start();
+      toggle();
+      const panel = ui('[data-review-main-panel]')!;
+      expect(panel.getAttribute('role')).toBe('region');
+      expect(panel.getAttribute('aria-labelledby')).toBe(panel.querySelector('h2')!.id);
+      const order = ['h2', '[data-review-hint]', '[data-review-list]', '[data-review-note]', '[data-review-reviewer]', '[data-review-share]', '[data-review-copy-prompt]', '[data-review-download]']
+        .map((sel) => panel.querySelector(sel)!);
+      order.forEach((el) => expect(el).toBeTruthy());
+      for (let i = 1; i < order.length; i += 1) {
+        expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+      expect(panel.querySelector('[data-review-send]')).toBeNull();
+      expect(panel.querySelector('[data-review-key], input[type="password"]')).toBeNull();
+      expect(panel.querySelector('[data-review-hint]')!.textContent).toBe('Click any text to change it');
+      expect(panel.querySelector('label')!.textContent).toContain('(optional)');
+      expect(Object.keys(MESSAGES.en)).not.toContain('panel.key');
+      expect(Object.keys(MESSAGES.it)).not.toContain('panel.key');
+    });
+
+    it('the hint says Tap on touch devices, in both languages', () => {
+      stubMedia((q) => q === '(hover: none)');
+      seed();
+      start();
+      toggle();
+      expect(ui('[data-review-hint]')!.textContent).toBe('Tap any text to change it');
+      toggle();
+      stop!();
+      start({ lang: 'it' });
+      toggle();
+      expect(ui('[data-review-hint]')!.textContent).toBe(MESSAGES.it['panel.hint_touch']);
+    });
+
+    it('the toggle keeps its labels and aria-expanded, and the status stays with the bar when the panel is closed', () => {
+      seed([rev()]);
+      document.body.innerHTML += ENDPOINT;
+      start();
+      expect(fab().textContent).toBe('Review · 1');
+      expect(fab().getAttribute('aria-expanded')).toBe('false');
+      toggle();
+      expect(fab().textContent).toBe('Close review · 1');
+      expect(fab().getAttribute('aria-expanded')).toBe('true');
+      toggle();
+      expect(ui('[data-review-main-panel]')).toBeNull();
+      expect(ui('[data-review-bar] [data-review-status]')).toBeTruthy();
+    });
+  });
+
+  describe('Send', () => {
+    const ok = () => vi.fn(async () => new Response(JSON.stringify({ url: 'https://github.com/o/r/issues/7' }), { status: 201 }));
+
+    it('is hidden without revisions and visible with review mode off or on', () => {
+      document.body.innerHTML += ENDPOINT;
+      seed();
+      start();
+      expect(send().hidden).toBe(true);
+      toggle();
+      expect(send().hidden).toBe(true);
+      click(page('#p1'));
+      page('#p1').textContent = 'Changed';
+      ui('[data-review-save]')!.click();
+      expect(send().hidden).toBe(false);
+      expect(ui('[data-review-main-panel] [data-review-send]')).toBeNull();
+      toggle(); // review mode off
+      expect(document.documentElement.classList.contains('review-on')).toBe(false);
+      expect(send().hidden).toBe(false);
+      expect(ui('[data-review-bar]')!.contains(send())).toBe(true);
+      toggle();
+      expect(send().hidden).toBe(false);
+      ui('[data-review-del]')!.click();
+      expect(send().hidden).toBe(true);
+    });
+
+    it('is visible right after load when revisions are stored', () => {
+      seed([rev()]);
+      start();
+      expect(send().hidden).toBe(false);
+      expect(send().textContent).toBe('Send');
+    });
+
+    it('sends with review mode off, clears everything, thanks the reviewer and leaves review mode off', async () => {
+      document.body.innerHTML += ENDPOINT;
+      seed([rev()]);
+      const fetchSpy = ok();
+      vi.stubGlobal('fetch', fetchSpy);
+      start();
+      expect(page('#p1').textContent).toBe('First edited');
+      send().click();
+      await vi.waitFor(() => expect(ui('[data-review-status] a')).toBeTruthy());
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, options] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('https://w.example');
+      expect((options.headers as Record<string, string>)['X-Review-Key']).toBe('segreta');
+      expect(JSON.parse(options.body as string).reviewer).toBe('Marco');
+      expect(readStore(localStorage).revisions).toHaveLength(0);
+      expect(readStore(localStorage).key).toBe('segreta');
+      expect(page('#p1').textContent).toBe('First');
+      expect(page('#p1').hasAttribute('data-review-edited')).toBe(false);
+      expect(document.documentElement.classList.contains('review-on')).toBe(false);
+      expect(fab().getAttribute('aria-expanded')).toBe('false');
+      expect(send().hidden).toBe(true);
+      const status = ui('[data-review-status]')!;
+      expect(status.textContent).toContain('Thank you');
+      expect(status.querySelector('a')!.getAttribute('href')).toBe('https://github.com/o/r/issues/7');
+    });
+
+    it('sends with review mode on and then turns it off, also ending a half-finished edit', async () => {
+      document.body.innerHTML += ENDPOINT;
+      seed([rev()]);
+      vi.stubGlobal('fetch', ok());
+      start();
+      toggle();
+      click(page('#p2'));
+      page('#p2').textContent = 'unsaved';
+      expect(editing()).not.toBeNull();
+      send().click();
+      await vi.waitFor(() => expect(ui('[data-review-status] a')).toBeTruthy());
+      expect(document.documentElement.classList.contains('review-on')).toBe(false);
+      expect(ui('[data-review-main-panel]')).toBeNull();
+      expect(page('#p2').textContent).toBe('Second');
+      expect(editing()).toBeNull();
+    });
+
+    it('a second click while a send is in flight is ignored', async () => {
+      document.body.innerHTML += ENDPOINT;
+      seed([rev()]);
+      let release!: (r: Response) => void;
+      const fetchSpy = vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }));
+      vi.stubGlobal('fetch', fetchSpy);
+      start();
+      send().click();
+      send().click();
+      expect(send().disabled).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      release(new Response(JSON.stringify({}), { status: 201 }));
+      await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+      // no url in the answer: no link, a plain fallback instead
+      expect(ui('[data-review-status] a')).toBeNull();
+      expect(ui('[data-review-status]')!.textContent).toContain(MESSAGES.en['status.sent_fallback']);
+    });
+
+    it('never turns a non-http answer URL into a link', async () => {
+      document.body.innerHTML += ENDPOINT;
+      seed([rev()]);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ url: 'javascript:alert(1)' }), { status: 201 })));
+      start();
+      send().click();
+      await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+      expect(ui('[data-review-status] a')).toBeNull();
+    });
+
+    it('keeps the drafts and says so when there is no endpoint', () => {
+      seed([rev()]);
+      start();
+      send().click();
+      expect(ui('[data-review-status]')!.textContent).toBe(MESSAGES.en['status.no_endpoint']);
+      expect(readStore(localStorage).revisions).toHaveLength(1);
+    });
+
+    it('sends the localized anonymous name when the reviewer is empty, and the typed name otherwise', async () => {
+      document.body.innerHTML += ENDPOINT;
+      for (const [lang, reviewer, expected] of [['en', '', 'Anonymous'], ['it', '   ', 'Anonimo'], ['en', ' Anna ', ' Anna ']] as const) {
+        document.body.innerHTML = PAGE + ENDPOINT;
+        seed([rev()], { reviewer });
+        sessionStorage.clear();
+        const fetchSpy = ok();
+        vi.stubGlobal('fetch', fetchSpy);
+        stop?.();
+        start({ lang });
+        send().click();
+        await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+        const [, options] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+        expect(JSON.parse(options.body as string).reviewer).toBe(expected);
+        await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+      }
+    });
+
+    it('buildPayload keeps its shape and only substitutes an empty name when asked to', () => {
+      const s = state({ reviewer: '', revisions: [{ id: 'r1' }] });
+      expect(buildPayload(s as any)).toEqual({ reviewer: '', revisions: s.revisions });
+      expect(buildPayload(s as any, 'Anonymous')).toEqual({ reviewer: 'Anonymous', revisions: s.revisions });
+      expect(buildPayload({ ...s, reviewer: 'Marco' } as any, 'Anonymous').reviewer).toBe('Marco');
+    });
+  });
+
+  describe('keyboardInset', () => {
+    const win = (innerHeight: number, vv?: Partial<VisualViewport>) => ({ innerHeight, visualViewport: vv }) as unknown as Window;
+
+    it('is the part of the layout viewport the visual viewport no longer covers', () => {
+      expect(keyboardInset(win(800, { height: 500, offsetTop: 0 }))).toBe(300);
+      expect(keyboardInset(win(800, { height: 500, offsetTop: 100 }))).toBe(200);
+    });
+
+    it('is never negative, and 0 without a visual viewport or with garbage', () => {
+      expect(keyboardInset(win(800, { height: 800, offsetTop: 0 }))).toBe(0);
+      expect(keyboardInset(win(800, { height: 700, offsetTop: 300 }))).toBe(0);
+      expect(keyboardInset(win(800))).toBe(0);
+      expect(keyboardInset(win(800, { height: undefined, offsetTop: 0 }))).toBe(0);
+    });
+
+    it('is written on the host from visualViewport resize and scroll, and the listeners go on cleanup', () => {
+      const listeners = new Map<string, () => void>();
+      const vv = {
+        height: 800, offsetTop: 0,
+        addEventListener: vi.fn((type: string, cb: () => void) => listeners.set(type, cb)),
+        removeEventListener: vi.fn(),
+      };
+      const innerHeight = window.innerHeight;
+      Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+      (window as any).innerHeight = 800;
+      try {
+        seed();
+        start();
+        expect(host().style.getPropertyValue('--review-kb')).toBe('0px');
+        expect([...listeners.keys()].sort()).toEqual(['resize', 'scroll']);
+        vv.height = 500;
+        listeners.get('resize')!();
+        expect(host().style.getPropertyValue('--review-kb')).toBe('300px');
+        vv.offsetTop = 100;
+        listeners.get('scroll')!();
+        expect(host().style.getPropertyValue('--review-kb')).toBe('200px');
+        stop!();
+        stop = undefined;
+        expect(vv.removeEventListener.mock.calls.map((c) => c[0]).sort()).toEqual(['resize', 'scroll']);
+      } finally {
+        delete (window as any).visualViewport;
+        (window as any).innerHeight = innerHeight;
+      }
+    });
+  });
+
+  describe('data-review-editing', () => {
+    const open = (selector = '#p1') => { click(page(selector)); page(selector).textContent = 'typed'; };
+
+    it('is set while an element is edited and cleared on every way out', () => {
+      seed([rev({ id: 'r2', selector: '#p2', original: 'Second', proposed: 'S2' })]);
+      start();
+      toggle();
+      expect(editing()).toBeNull();
+      const ways: Array<[string, () => void]> = [
+        ['save', () => ui('[data-review-save]')!.click()],
+        ['cancel', () => ui('[data-review-cancel]')!.click()],
+        ['delete', () => ui('[data-review-delete]')!.click()],
+        ['Escape on the element', () => page('#p1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+        ['Escape in the panel', () => ui('[data-review-comment]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+        ['Enter saves a heading', () => page('#h').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))],
+        ['the toggle', () => toggle()],
+      ];
+      for (const [name, leave] of ways) {
+        if (!document.documentElement.classList.contains('review-on')) toggle();
+        const target = name === 'Enter saves a heading' ? '#h' : name === 'delete' ? '#p2' : '#p1';
+        open(target);
+        expect(editing(), `set before ${name}`).not.toBeNull();
+        leave();
+        expect(editing(), `cleared by ${name}`).toBeNull();
+        expect(ui('[data-review-edit-panel]'), `panel gone after ${name}`).toBeNull();
+      }
+    });
+
+    it('stays set when the edit moves to another element, and is cleared by a send, a re-init and a cleanup', async () => {
+      document.body.innerHTML += ENDPOINT;
+      seed([rev()]);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 201 })));
+      start();
+      toggle();
+      open('#p1');
+      click(page('#p2'));
+      expect(editing()).not.toBeNull();
+      send().click();
+      await vi.waitFor(() => expect(editing()).toBeNull());
+
+      toggle();
+      open('#p1');
+      const first = host();
+      start();
+      expect(host()).not.toBe(first);
+      expect(editing()).toBeNull();
+
+      toggle();
+      open('#p2');
+      const h = host();
+      stop!();
+      stop = undefined;
+      expect(h.hasAttribute('data-review-editing')).toBe(false);
+    });
+
+    it('is "dock" on phones: the panel is not positioned near the element', () => {
+      stubMedia((q) => q.includes('max-width: 639px'));
+      start();
+      toggle();
+      page('#p1').getBoundingClientRect = () => rect({ top: 100, bottom: 130, left: 20, right: 300 });
+      click(page('#p1'));
+      expect(editing()).toBe('dock');
+      const panel = ui('[data-review-edit-panel]')!;
+      expect(panel.style.top).toBe('');
+      expect(panel.style.left).toBe('');
+    });
+
+    it('on phones the edited element is scrolled above the sheet', () => {
+      stubMedia((q) => q.includes('max-width: 639px'));
+      const scrollBy = vi.fn();
+      (window as any).scrollBy = scrollBy;
+      try {
+        start();
+        toggle();
+        page('#p1').getBoundingClientRect = () => rect({ top: 760, bottom: 790, left: 20, right: 300 });
+        click(page('#p1'));
+        expect(scrollBy).toHaveBeenCalledWith({ top: 752, behavior: 'auto' });
+        scrollBy.mockClear();
+        page('#p1').getBoundingClientRect = () => rect({ top: 60, bottom: 90, left: 20, right: 300 });
+        window.dispatchEvent(new Event('resize'));
+        expect(scrollBy).not.toHaveBeenCalled(); // already visible
+      } finally {
+        delete (window as any).scrollBy;
+      }
+    });
+
+    it('on desktop the panel sits near the element, is re-placed on resize and hides the main panel only when it must', () => {
+      const width = window.innerWidth;
+      seed([rev({ id: 'r2', selector: '#p2', original: 'Second', proposed: 'S2' })]);
+      start();
+      toggle();
+      ui('[data-review-main-panel]')!.getBoundingClientRect = () => rect({ left: 16, right: 432, top: 300, bottom: 700, width: 416, height: 400 });
+      page('#p1').getBoundingClientRect = () => rect({ top: 120, bottom: 150, left: 100, right: 300 });
+      try {
+        (window as any).innerWidth = 1280;
+        click(page('#p1'));
+        const panel = ui('[data-review-edit-panel]')!;
+        // overlaps the main panel at left=100: steps to its right edge
+        expect(editing()).toBe('near');
+        expect(panel.style.top).toBe('158px');
+        expect(panel.style.left).toBe('440px');
+        // a narrow window leaves no room right of the main panel: hide it for the edit
+        (window as any).innerWidth = 700;
+        window.dispatchEvent(new Event('resize'));
+        expect(editing()).toBe('solo');
+        expect(panel.style.left).toBe('100px');
+        // and back again when it fits
+        (window as any).innerWidth = 1280;
+        window.dispatchEvent(new Event('resize'));
+        expect(editing()).toBe('near');
+        expect(panel.style.left).toBe('440px');
+        ui('[data-review-cancel]')!.click();
+        expect(editing()).toBeNull();
+      } finally {
+        (window as any).innerWidth = width;
+      }
+    });
+
+    it('css hides the bar and main panel on phones while editing, and only the main panel for "solo"', () => {
+      start();
+      const css = ui('style')!.textContent!;
+      expect(css).toContain(':host([data-review-editing]) [data-review-dock] { display: none; }');
+      expect(css).toContain(':host([data-review-editing="solo"]) [data-review-main-panel] { display: none; }');
+    });
+
+    it('hands focus back to the marker, or the toggle, when an edit closes', () => {
+      seed([rev()]);
+      start();
+      toggle();
+      click(page('#p2'));
+      ui('[data-review-cancel]')!.focus();
+      expect(host().shadowRoot!.activeElement).toBe(ui('[data-review-cancel]'));
+      ui('[data-review-cancel]')!.click();
+      expect(host().shadowRoot!.activeElement).toBe(fab());
+      click(page('#p1'));
+      ui('[data-review-comment]')!.focus();
+      ui('[data-review-save]')!.click();
+      expect(host().shadowRoot!.activeElement).toBe(ui('[data-review-marker]'));
+    });
+  });
+
+  describe('cleanup', () => {
+    it('removes the host, both stylesheets, the review class and every listener', () => {
+      const docRemove = vi.spyOn(document, 'removeEventListener');
+      const winRemove = vi.spyOn(window, 'removeEventListener');
+      seed([rev()]);
+      const cleanup = start()!;
+      toggle();
+      cleanup();
+      stop = undefined;
+      expect(document.querySelector('[data-review-host]')).toBeNull();
+      expect(document.querySelector('style[data-review-ui]')).toBeNull();
+      expect(document.documentElement.classList.contains('review-on')).toBe(false);
+      expect(docRemove.mock.calls.map((c) => c[0])).toContain('click');
+      expect(winRemove.mock.calls.map((c) => c[0]).sort()).toEqual(['resize', 'storage']);
+      // the listeners are really gone: nothing reacts any more
+      click(page('#p2'));
+      expect(page('#p2').hasAttribute('contenteditable')).toBe(false);
+      expect(() => window.dispatchEvent(new Event('resize'))).not.toThrow();
+      expect(() => cleanup()).not.toThrow(); // idempotent
+    });
+
+    it('a second init replaces the first instead of stacking hosts', () => {
+      start();
+      start();
+      expect(document.querySelectorAll('[data-review-host]')).toHaveLength(1);
+      expect(document.head.querySelectorAll('style[data-review-ui]')).toHaveLength(1);
     });
   });
 });

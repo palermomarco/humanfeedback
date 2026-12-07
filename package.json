@@ -7,15 +7,24 @@
   "repository": "github:palermomarco/fixthis",
   "files": [
     "src",
+    "dist",
     "README.md",
     "LICENSE"
   ],
   "exports": {
     "./overlay": "./src/overlay.js",
-    "./worker": "./src/worker/index.ts",
-    "./worker/issue": "./src/worker/issue.ts"
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "default": "./dist/worker/index.js"
+    },
+    "./worker/issue": {
+      "types": "./dist/worker/issue.d.ts",
+      "default": "./dist/worker/issue.js"
+    }
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -1,5 +1,7 @@
-// Cloudflare Worker: receives review submissions from the preview overlay and
-// opens a GitHub issue. GITHUB_TOKEN and REVIEW_KEY are `wrangler secret` values.
+// Fetch handler: receives review submissions from the preview overlay and opens
+// a GitHub issue and/or posts to a webhook. Standard Web APIs only, so it runs
+// on Workers, Node 18+, Deno and Bun. GITHUB_TOKEN, REVIEW_KEY and WEBHOOK_URL
+// are secrets (a webhook URL often embeds its own token).
 
 import {
   buildIssue,
@@ -7,32 +9,60 @@ import {
   parseOrigins,
   safeEqual,
   validatePayload,
-} from './issue';
-import type { Payload } from './issue';
-import type { IssueLang } from './messages';
+} from './issue.js';
+import type { Payload } from './issue.js';
+import type { IssueLang } from './messages.js';
 
 export interface Env {
-  GITHUB_TOKEN: string;
+  GITHUB_TOKEN?: string;
   REVIEW_KEY: string;
-  GITHUB_REPO: string;
+  GITHUB_REPO?: string;
+  WEBHOOK_URL?: string;
   ALLOWED_ORIGINS?: string;
   SITE_URL?: string;
   ISSUE_LABEL?: string;
   ISSUE_LANG?: string;
   GITHUB_API?: string;
-  REVIEWS?: KvNamespace;
+  REVIEWS?: ShareStore;
 }
 
-// The subset of a Workers KV namespace this Worker uses (no Workers type package).
-export interface KvNamespace {
+// Where shared reviews live: a Workers KV namespace fits, so does any object with these two methods.
+export interface ShareStore {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  put(key: string, value: string, options: { expirationTtl: number }): Promise<void>;
 }
 
 const MAX_BODY = 1024 * 1024; // 1 MB
 const SHARE_TTL = 90 * 24 * 60 * 60; // 90 days, in seconds
 const SHARE_ID = /^[a-z2-7]{20}$/;
+const WEBHOOK_TIMEOUT_MS = 10_000;
 const SHARE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+
+function isHttpsUrl(raw: string): boolean {
+  try {
+    return new URL(raw).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+// Never logs the URL or the error text: webhook URLs usually carry their own secret.
+async function postWebhook(url: string, payload: unknown): Promise<boolean> {
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'fixthis' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+      redirect: 'error', // a redirect could leave https
+    });
+    if (!res.ok) console.error('Webhook error:', res.status);
+    return res.ok;
+  } catch {
+    console.error('Webhook request failed');
+    return false;
+  }
+}
 
 function json(data: unknown, status: number, origin?: string | null): Response {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Vary': 'Origin' };
@@ -123,9 +153,14 @@ export default {
     }
     if (isShare) {
       if (!env.REVIEWS) return fail('share_unavailable', 'Sharing is not enabled', 501, origin);
-    } else if (!env.GITHUB_REPO || !env.GITHUB_TOKEN) {
-      console.error('GITHUB_REPO or GITHUB_TOKEN is not configured');
-      return fail('misconfigured', 'Worker is not configured', 500, origin);
+    } else {
+      const hasRepo = Boolean(env.GITHUB_REPO);
+      const hasToken = Boolean(env.GITHUB_TOKEN);
+      // A half-set GitHub pair is a typo, not a choice: refuse instead of silently dropping GitHub.
+      if (hasRepo !== hasToken || (!hasRepo && !env.WEBHOOK_URL) || (env.WEBHOOK_URL && !isHttpsUrl(env.WEBHOOK_URL))) {
+        console.error('Destination is not configured: set GITHUB_REPO + GITHUB_TOKEN and/or an https WEBHOOK_URL');
+        return fail('misconfigured', 'Worker is not configured', 500, origin);
+      }
     }
 
     const body = await readPayload(request, origin!);
@@ -145,33 +180,58 @@ export default {
       return fail('too_many_revisions', 'Too many changes in one submission', 413, origin);
     }
 
-    const api = env.GITHUB_API ?? 'https://api.github.com';
-    let gh: Response;
-    try {
-      gh = await fetch(`${api}/repos/${env.GITHUB_REPO}/issues`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'fixthis',
-        },
-        body: JSON.stringify({
-          title: issue.title,
-          body: issue.body,
-          labels: [env.ISSUE_LABEL || 'content-review'],
-        }),
+    const result: { url?: string; number?: number; webhook?: boolean } = {};
+
+    if (env.GITHUB_REPO && env.GITHUB_TOKEN) {
+      const api = env.GITHUB_API ?? 'https://api.github.com';
+      let gh: Response;
+      try {
+        gh = await fetch(`${api}/repos/${env.GITHUB_REPO}/issues`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'fixthis',
+          },
+          body: JSON.stringify({
+            title: issue.title,
+            body: issue.body,
+            labels: [env.ISSUE_LABEL || 'content-review'],
+          }),
+        });
+      } catch (error) {
+        console.error('GitHub request failed:', error instanceof Error ? error.message : 'network');
+        return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
+      }
+      if (!gh.ok) {
+        console.error('GitHub API error:', gh.status);
+        return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
+      }
+      const created = await gh.json() as { html_url?: string; number?: number };
+      result.url = created.html_url ?? '';
+      result.number = created.number ?? 0;
+    }
+
+    if (env.WEBHOOK_URL) {
+      const delivered = await postWebhook(env.WEBHOOK_URL, {
+        title: issue.title,
+        text: `${issue.title}\n\n${issue.body}`,
+        body: issue.body,
+        reviewer: body.reviewer,
+        siteUrl: env.SITE_URL || origin!,
+        revisions: body.revisions,
       });
-    } catch (error) {
-      console.error('GitHub request failed:', error instanceof Error ? error.message : 'network');
-      return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
+      if (!delivered) {
+        // GitHub goes first. If its issue exists, a failing webhook must not turn the answer into an
+        // error: the reviewer would resend and the issue would be duplicated. Report `webhook: false`.
+        if (result.url === undefined) return fail('webhook_failed', 'Submission failed, try again later', 502, origin);
+        result.webhook = false;
+      } else {
+        result.webhook = true;
+      }
     }
-    if (!gh.ok) {
-      console.error('GitHub API error:', gh.status);
-      return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
-    }
-    const created = await gh.json() as { html_url?: string; number?: number };
-    return json({ url: created.html_url ?? '', number: created.number ?? 0 }, 201, origin);
+    return json(result, 201, origin);
   },
 };

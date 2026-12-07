@@ -1,7 +1,7 @@
 // Payload validation, origin policy and GitHub-issue rendering for the review
 // overlay. Pure TypeScript, no Workers types.
 
-import { msg, type IssueLang } from './messages';
+import { msg, type IssueLang } from './messages.js';
 
 export interface Revision {
   id: string;
@@ -203,9 +203,15 @@ export function buildIssue(
     parts.push(msg(lang, 'issue.page', { url: `${siteUrl}${inline(path)}` }));
     parts.push('');
     page.revisions.forEach((rev, index) => {
-      parts.push(`### ${index + 1}. ${rev.section ? inline(rev.section) : msg(lang, 'issue.page_note')}`);
+      // A comment-only revision on an element (typically an image) is a note, not an empty text diff.
+      const elementNote = Boolean(rev.selector) && !rev.original && !rev.proposed && Boolean(rev.comment);
+      const fallback = msg(lang, elementNote ? 'issue.element_note' : 'issue.page_note');
+      parts.push(`### ${index + 1}. ${rev.section ? inline(rev.section) : fallback}`);
       parts.push('');
-      if (rev.selector) {
+      if (elementNote) {
+        parts.push(msg(lang, 'issue.note_node', { selector: inlineCode(rev.selector!), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
+        parts.push('');
+      } else if (rev.selector) {
         parts.push(msg(lang, 'issue.node', { selector: inlineCode(rev.selector), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
         parts.push('');
         parts.push(msg(lang, 'issue.original'));
