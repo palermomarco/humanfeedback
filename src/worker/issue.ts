@@ -56,7 +56,7 @@ const REVISION_KEYS = new Set([
   'id', 'path', 'pageTitle', 'selector', 'section', 'tag', 'original', 'proposed', 'comment', 'ts',
 ]);
 
-export function validatePayload(body: unknown): Validation {
+export function validatePayload(body: unknown, maxRevisions: number = LIMITS.revisions): Validation {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return { ok: false, code: 'invalid_format', error: 'Invalid format' };
   }
@@ -66,8 +66,8 @@ export function validatePayload(body: unknown): Validation {
   if (!Array.isArray(input.revisions) || input.revisions.length < 1) {
     return { ok: false, code: 'invalid_payload', error: 'No changes submitted' };
   }
-  if (input.revisions.length > LIMITS.revisions) {
-    return { ok: false, code: 'too_many_revisions', error: `Too many changes in one submission (max ${LIMITS.revisions})` };
+  if (input.revisions.length > maxRevisions) {
+    return { ok: false, code: 'too_many_revisions', error: `Too many changes in one submission (max ${maxRevisions})` };
   }
   const revisions: Revision[] = [];
   for (const item of input.revisions) {
@@ -175,19 +175,54 @@ function formatDate(now: Date, lang: IssueLang): string {
   return lang === 'it' ? `${dd}/${mm}/${yyyy}` : `${yyyy}-${mm}-${dd}`;
 }
 
-export function buildIssue(
+export interface Issue {
+  title: string;
+  body: string;
+  revisions: Revision[];
+}
+
+// One revision's section of the issue body; `index` is its 1-based number among its page's revisions.
+function renderRevision(rev: Revision, index: number, lang: IssueLang): string {
+  const lines: string[] = [];
+  // A comment-only revision on an element (typically an image) is a note, not an empty text diff.
+  const elementNote = Boolean(rev.selector) && !rev.original && !rev.proposed && Boolean(rev.comment);
+  const fallback = msg(lang, elementNote ? 'issue.element_note' : 'issue.page_note');
+  lines.push(`### ${index}. ${rev.section ? inline(rev.section) : fallback}`);
+  lines.push('');
+  if (elementNote) {
+    lines.push(msg(lang, 'issue.note_node', { selector: inlineCode(rev.selector!), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
+    lines.push('');
+  } else if (rev.selector) {
+    lines.push(msg(lang, 'issue.node', { selector: inlineCode(rev.selector), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
+    lines.push('');
+    lines.push(msg(lang, 'issue.original'));
+    lines.push('');
+    lines.push(fenced('text', rev.original));
+    lines.push('');
+    lines.push(msg(lang, 'issue.proposed'));
+    lines.push('');
+    lines.push(fenced('text', rev.proposed));
+    lines.push('');
+  }
+  if (rev.comment) {
+    lines.push(msg(lang, 'issue.comment'));
+    lines.push('');
+    lines.push(fenced('text', rev.comment));
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+// The review as GitHub issues: one when it fits in a body, otherwise as many parts as needed, each
+// under GitHub's body limit. Pages stay in order and a page that spills over repeats its heading;
+// revision numbers keep counting across parts, so they match the overlay's numbering.
+export function buildIssues(
   payload: Payload,
   now: Date,
   opts: { lang: IssueLang; siteUrl: string },
-): { title: string; body: string } {
+): Issue[] {
   const { lang } = opts;
   const siteUrl = opts.siteUrl.replace(/\/+$/, '');
-  const count = payload.revisions.length;
-  const title = msg(lang, 'issue.title', {
-    reviewer: inline(payload.reviewer),
-    date: formatDate(now, lang),
-    count: msg(lang, count === 1 ? 'issue.count.one' : 'issue.count.other', { n: count }),
-  });
 
   const pages = new Map<string, { pageTitle: string; revisions: Revision[] }>();
   for (const rev of payload.revisions) {
@@ -197,49 +232,50 @@ export function buildIssue(
     page.revisions.push(rev);
   }
 
-  const parts: string[] = [msg(lang, 'issue.intro', { reviewer: inline(payload.reviewer) }), ''];
+  const intro = `${msg(lang, 'issue.intro', { reviewer: inline(payload.reviewer) })}\n`;
+  const chunks: { text: string; revisions: Revision[]; path: string | null }[] = [];
+  let current = { text: intro, revisions: [] as Revision[], path: null as string | null };
   for (const [path, page] of pages) {
-    parts.push(`## ${inline(path)}${page.pageTitle ? ` — ${inline(page.pageTitle)}` : ''}`);
-    parts.push(msg(lang, 'issue.page', { url: `${siteUrl}${inline(path)}` }));
-    parts.push('');
+    const heading = `\n## ${inline(path)}${page.pageTitle ? ` — ${inline(page.pageTitle)}` : ''}\n`
+      + `${msg(lang, 'issue.page', { url: `${siteUrl}${inline(path)}` })}\n`;
     page.revisions.forEach((rev, index) => {
-      // A comment-only revision on an element (typically an image) is a note, not an empty text diff.
-      const elementNote = Boolean(rev.selector) && !rev.original && !rev.proposed && Boolean(rev.comment);
-      const fallback = msg(lang, elementNote ? 'issue.element_note' : 'issue.page_note');
-      parts.push(`### ${index + 1}. ${rev.section ? inline(rev.section) : fallback}`);
-      parts.push('');
-      if (elementNote) {
-        parts.push(msg(lang, 'issue.note_node', { selector: inlineCode(rev.selector!), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
-        parts.push('');
-      } else if (rev.selector) {
-        parts.push(msg(lang, 'issue.node', { selector: inlineCode(rev.selector), tag: rev.tag ? inline(rev.tag) : msg(lang, 'issue.tag_none') }));
-        parts.push('');
-        parts.push(msg(lang, 'issue.original'));
-        parts.push('');
-        parts.push(fenced('text', rev.original));
-        parts.push('');
-        parts.push(msg(lang, 'issue.proposed'));
-        parts.push('');
-        parts.push(fenced('text', rev.proposed));
-        parts.push('');
+      const block = `\n${renderRevision(rev, index + 1, lang)}`;
+      const head = current.path === path ? '' : heading;
+      if (current.revisions.length && current.text.length + head.length + block.length > BODY_LIMIT) {
+        chunks.push(current);
+        current = { text: intro, revisions: [], path: null };
       }
-      if (rev.comment) {
-        parts.push(msg(lang, 'issue.comment'));
-        parts.push('');
-        parts.push(fenced('text', rev.comment));
-        parts.push('');
-      }
+      current.text += (current.path === path ? '' : heading) + block;
+      current.path = path;
+      current.revisions.push(rev);
     });
   }
+  chunks.push(current);
 
-  const raw = JSON.stringify(payload, null, 2);
-  const details = `<details><summary>${msg(lang, 'issue.raw')}</summary>\n\n${fenced('json', raw)}\n\n</details>`;
-  let body = `${parts.join('\n').trim()}\n\n${details}\n`;
-  if (body.length > RAW_JSON_LIMIT) {
-    body = `${parts.join('\n').trim()}\n`;
-  }
-  if (body.length > BODY_LIMIT) {
-    throw new Error('Too many changes in one submission');
-  }
-  return { title, body };
+  const total = chunks.length;
+  return chunks.map((chunk, at) => {
+    const count = chunk.revisions.length;
+    let title = msg(lang, 'issue.title', {
+      reviewer: inline(payload.reviewer),
+      date: formatDate(now, lang),
+      count: msg(lang, count === 1 ? 'issue.count.one' : 'issue.count.other', { n: count }),
+    });
+    if (total > 1) title += msg(lang, 'issue.part', { part: at + 1, total });
+    const readable = `${chunk.text.trim()}\n`;
+    const raw = JSON.stringify({ reviewer: payload.reviewer, revisions: chunk.revisions }, null, 2);
+    const details = `<details><summary>${msg(lang, 'issue.raw')}</summary>\n\n${fenced('json', raw)}\n\n</details>`;
+    const body = `${chunk.text.trim()}\n\n${details}\n`;
+    return { title, body: body.length > RAW_JSON_LIMIT ? readable : body, revisions: chunk.revisions };
+  });
+}
+
+// The review as a single issue; throws when it needs more than one (see buildIssues).
+export function buildIssue(
+  payload: Payload,
+  now: Date,
+  opts: { lang: IssueLang; siteUrl: string },
+): { title: string; body: string } {
+  const issues = buildIssues(payload, now, opts);
+  if (issues.length > 1) throw new Error('Too many changes in one submission');
+  return { title: issues[0].title, body: issues[0].body };
 }

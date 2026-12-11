@@ -227,7 +227,7 @@ The backend is one `fetch(request, env)` function in `dist/worker/index.js`. `ex
 | `SITE_URL` | optional | Base for the page link in the issue. Default: the page's own origin |
 | `ISSUE_LABEL` | optional | Label for the issue. Default `content-review` |
 | `ISSUE_LANG` | optional | `en` or `it`. Default `en` |
-| `REVIEWS` | optional | A Workers KV namespace for short share links. Without it `POST /share` and `GET /r/<id>` answer 501 and the overlay falls back to the self-contained link. Links last 90 days |
+| `REVIEWS` | optional | A Workers KV namespace for short share links. Without it `POST /share` and `GET /r/<id>` answer 501 and the overlay falls back to the self-contained link. Links last 90 days. With it, Send also remembers delivered issues for 7 days, so a retried send does not open the same issue twice |
 | `GITHUB_API` | optional | Replaces `https://api.github.com`. For tests |
 
 The routes are `POST /` (send), `POST /share` (store a review, answers `{ "id": "..." }`) and `GET /r/<id>` (read a stored review). A send answers 201 with `{ "url", "number" }` when GitHub is set and `{ "webhook": true | false }` when a webhook is set. If GitHub succeeded and the webhook failed, the answer is still 201 with `"webhook": false`, so a retry does not create the issue twice.
@@ -288,7 +288,9 @@ It was run on Cloudflare Workers and on Node only.
 
 **What about layout and design changes?** Reviewers can write a page note, or a note on an image or video. They cannot move, add or remove elements.
 
-**What about long reviews and link length?** A link over 6000 characters shows a warning, because some apps cut long links. **Download file** or the backend avoids that. One review holds up to 300 changes and 1 MB.
+**What about long reviews and link length?** A link over 6000 characters shows a warning, because some apps cut long links. **Download file** or the backend avoids that. A share link holds up to 300 changes and 1 MB.
+
+**What about long reviews and Send?** Send has no size limit. The overlay sends a long review in batches of up to 100 changes, each removed from the device as soon as it is delivered, and shows the progress. A failed batch is retried a few times. If the page closes mid-send, the overlay resumes on the next load. If the send stops on an error, a notice stays up with how many changes were sent and a **Resume sending** button; until then the rest exists only on that device, so **Download file** or **Copy prompt for agent** keeps a copy. On the Worker side, a submission too large for one GitHub issue (65,536 characters) becomes several issues, titled "part 1 of N", up to 1000 changes per request.
 
 **Can I host the script myself?** Yes. Copy `src/overlay.js` to your site. It is one file with no imports.
 

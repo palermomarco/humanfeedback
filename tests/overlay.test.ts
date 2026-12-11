@@ -17,6 +17,7 @@ import {
   isTarget,
   keyboardInset,
   mergeShared,
+  nextBatch,
   numberOf,
   pageNote,
   readStore,
@@ -187,7 +188,7 @@ describe('review overlay', () => {
     };
     const s = state({ reviewer: 'Marco', key: 'k', revisions: [full] });
     writeStore(localStorage, s as any);
-    expect(readStore(localStorage)).toEqual({ reviewer: 'Marco', key: 'k', revisions: [full] });
+    expect(readStore(localStorage)).toEqual({ reviewer: 'Marco', key: 'k', revisions: [full], sending: null });
   });
 
   it('en and it define exactly the same keys', () => {
@@ -410,12 +411,12 @@ describe('review overlay UI', () => {
     initReview(document, window);
     enterReview();
     const generic = MESSAGES.en['error.send_failed'];
+    vi.useFakeTimers();
     try {
       vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>error</html>', { status: 502 })));
       clickSend();
-      await vi.waitFor(() => {
-        expect(ui('[data-review-status]')!.textContent).toBe(generic);
-      });
+      await vi.advanceTimersByTimeAsync(60_000); // a 502 is retried before it is reported
+      expect(ui('[data-review-status]')!.textContent).toBe(generic);
       expect(readStore(localStorage).revisions).toHaveLength(1);
       expect(ui<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false);
 
@@ -430,6 +431,7 @@ describe('review overlay UI', () => {
       expect(readStore(localStorage).revisions).toHaveLength(1);
       expect(ui<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false);
     } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
     }
   });
@@ -1726,6 +1728,148 @@ describe('review overlay: shadow root, bar, compact layout', () => {
         expect(JSON.parse(options.body as string).reviewer).toBe(expected);
         await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
       }
+    });
+
+    describe('in batches', () => {
+      const many = (n: number, page = (i: number) => `/p${i % 3}`) => Array.from({ length: n }, (_, i) => rev({ id: `r${i}`, path: page(i), selector: null, original: '', proposed: '', comment: `note ${i}` }));
+      const created = () => {
+        let n = 0;
+        return vi.fn(async (_url: string, _init?: RequestInit) => {
+          n += 1;
+          return new Response(JSON.stringify({ url: `https://github.com/o/r/issues/${n}` }), { status: 201 });
+        });
+      };
+      const sentIds = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.map((call) => JSON.parse((call[1] as RequestInit).body as string).revisions.map((r: any) => r.id));
+      const notice = () => ui('[data-review-notice]')!;
+
+      it('nextBatch keeps pages together and stops at the count or size budget', () => {
+        const revs = many(7);
+        expect(nextBatch(revs).map((r: any) => r.id)).toEqual(['r0', 'r3', 'r6', 'r1', 'r4', 'r2', 'r5']);
+        expect(nextBatch(revs, 2).map((r: any) => r.id)).toEqual(['r0', 'r3']);
+        const size = JSON.stringify(revs[0]).length;
+        expect(nextBatch(revs, 100, size * 2).length).toBe(2);
+        expect(nextBatch([rev({ comment: 'x'.repeat(2000) })], 100, 10)).toHaveLength(1); // never empty
+      });
+
+      it('sends a large review in several requests, shows progress, and links every issue', async () => {
+        document.body.innerHTML += ENDPOINT;
+        seed(many(250));
+        const fetchSpy = created();
+        vi.stubGlobal('fetch', fetchSpy);
+        start();
+        send().click();
+        expect(ui('[data-review-status] progress')).toBeTruthy();
+        expect(ui('[data-review-status]')!.textContent).toContain('0 of 250 changes sent');
+        await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+        expect(fetchSpy).toHaveBeenCalledTimes(3);
+        expect(sentIds(fetchSpy).flat().sort()).toEqual(many(250).map((r) => r.id).sort());
+        for (const ids of sentIds(fetchSpy)) expect(ids.length).toBeLessThanOrEqual(100);
+        await vi.waitFor(() => expect(uiAll('[data-review-status] a')).toHaveLength(3));
+        expect(ui('[data-review-status]')!.textContent).toContain('all 250 changes');
+        expect(notice().hidden).toBe(true);
+        expect(readStore(localStorage).sending).toBeNull();
+      });
+
+      it('halves the batch when the server answers 413', async () => {
+        document.body.innerHTML += ENDPOINT;
+        seed(many(8));
+        let n = 0;
+        const fetchSpy = vi.fn(async (_url: string, init?: RequestInit) => {
+          if (JSON.parse(init!.body as string).revisions.length > 2) return new Response(JSON.stringify({ code: 'too_many_revisions' }), { status: 413 });
+          n += 1;
+          return new Response(JSON.stringify({ url: `https://github.com/o/r/issues/${n}` }), { status: 201 });
+        });
+        vi.stubGlobal('fetch', fetchSpy);
+        start();
+        send().click();
+        await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+        expect(sentIds(fetchSpy).filter((ids) => ids.length <= 2).flat()).toHaveLength(8);
+      });
+
+      it('a failure after some batches keeps the rest, says so until it is all sent, and Send resumes', async () => {
+        document.body.innerHTML += ENDPOINT;
+        seed(many(250));
+        let n = 0;
+        const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => {
+          n += 1;
+          if (n === 2) return new Response(JSON.stringify({ code: 'invalid_payload' }), { status: 400 });
+          return new Response(JSON.stringify({ url: `https://github.com/o/r/issues/${n}` }), { status: 201 });
+        });
+        vi.stubGlobal('fetch', fetchSpy);
+        start({ lang: 'it' });
+        send().click();
+        await vi.waitFor(() => expect(ui('[data-review-status]')!.textContent).toBe(MESSAGES.it['error.invalid_payload']));
+        expect(readStore(localStorage).revisions).toHaveLength(150);
+        expect(readStore(localStorage).sending).toMatchObject({ total: 250, done: 100, paused: true });
+        expect(notice().hidden).toBe(false);
+        expect(notice().textContent).toContain('100 di 250 modifiche inviate');
+        expect(notice().textContent).toContain('Scarica file');
+        expect(send().textContent).toBe('Riprendi invio');
+        // Another message in the status line does not hide it.
+        ui('[data-review-status]')!.textContent = 'x';
+        expect(notice().hidden).toBe(false);
+
+        // A reload does not retry a send that stopped on an error.
+        stop!();
+        fetchSpy.mockClear();
+        start({ lang: 'it' });
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(notice().textContent).toContain('100 di 250');
+
+        send().click();
+        await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+        await vi.waitFor(() => expect(ui('[data-review-status]')!.textContent).toContain('tutte le 250 modifiche'));
+        expect(uiAll('[data-review-status] a')).toHaveLength(3); // the issue from before the failure too
+        expect(notice().hidden).toBe(true);
+        expect(readStore(localStorage).sending).toBeNull();
+      });
+
+      it('a send cut off by leaving the page resumes on the next load', async () => {
+        document.body.innerHTML += ENDPOINT;
+        seed(many(150));
+        const pending = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {})); // never answers
+        vi.stubGlobal('fetch', pending);
+        const leave = vi.fn();
+        window.addEventListener('beforeunload', leave);
+        start();
+        send().click();
+        await vi.waitFor(() => expect(pending).toHaveBeenCalledTimes(1));
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true); // the browser asks before leaving mid-send
+        window.removeEventListener('beforeunload', leave);
+        expect(readStore(localStorage).sending).toMatchObject({ total: 150, done: 0, paused: false });
+        stop!(); // the page goes away before the answer
+
+        const fetchSpy = created();
+        vi.stubGlobal('fetch', fetchSpy);
+        start();
+        await vi.waitFor(() => expect(readStore(localStorage).revisions).toHaveLength(0));
+        expect(sentIds(fetchSpy).flat()).toHaveLength(150);
+      });
+
+      it('retries a passing failure and carries on', async () => {
+        document.body.innerHTML += ENDPOINT;
+        seed(many(3));
+        let n = 0;
+        const fetchSpy = vi.fn(async () => {
+          n += 1;
+          if (n === 1) throw new TypeError('Failed to fetch');
+          return new Response(JSON.stringify({ url: 'https://github.com/o/r/issues/9' }), { status: 201 });
+        });
+        vi.stubGlobal('fetch', fetchSpy);
+        vi.useFakeTimers();
+        try {
+          start();
+          send().click();
+          await vi.advanceTimersByTimeAsync(3000);
+          expect(fetchSpy).toHaveBeenCalledTimes(2);
+          expect(readStore(localStorage).revisions).toHaveLength(0);
+          expect(ui('[data-review-status] a')!.getAttribute('href')).toBe('https://github.com/o/r/issues/9');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
     });
 
     it('buildPayload keeps its shape and only substitutes an empty name when asked to', () => {
@@ -3430,11 +3574,11 @@ describe('review overlay: untrusted revisions, proposed text only in review mode
       q('[data-review-save]').click();
     };
 
-    it('removes only what was sent: an edit saved while the request is in flight stays pending', async () => {
+    it('removes only what was sent: an edit saved while the request is in flight goes in the next batch', async () => {
       document.body.innerHTML = PAGE + ENDPOINT;
       seed([rev(), rev({ id: 'r2', selector: '#h', original: 'Title', proposed: 'Title 2' })]);
       let release!: (r: Response) => void;
-      const fetchSpy = vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }));
+      const fetchSpy = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>((resolve) => { release = resolve; }));
       vi.stubGlobal('fetch', fetchSpy);
       start();
       toggle();
@@ -3442,16 +3586,20 @@ describe('review overlay: untrusted revisions, proposed text only in review mode
       typeAndSave('#p2', 'Second, edited meanwhile'); // a new revision
       typeAndSave('#h', 'Title 3'); // a newer version of a revision that was sent
       release(new Response(JSON.stringify({ url: 'https://github.com/o/r/issues/1' }), { status: 201 }));
-      await vi.waitFor(() => expect(ui('[data-review-status] a')).toBeTruthy());
-      const left = readStore(localStorage).revisions;
-      expect(left.map((r: any) => r.proposed).sort()).toEqual(['Second, edited meanwhile', 'Title 3']);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+      const second = JSON.parse(fetchSpy.mock.calls[1][1]!.body as string).revisions;
+      expect(second.map((r: any) => r.proposed).sort()).toEqual(['Second, edited meanwhile', 'Title 3']);
+      expect(readStore(localStorage).revisions.map((r: any) => r.proposed).sort()).toEqual(['Second, edited meanwhile', 'Title 3']);
       expect(q('#p1').textContent).toBe('First link'); // sent: published text again
       expect(q('#p2').textContent).toBe('Second, edited meanwhile');
       expect(q('#h').textContent).toBe('Title 3');
-      expect(document.documentElement.classList.contains('review-on')).toBe(true);
       expect(fab().textContent).toBe('Close review · 2');
-      expect(send().hidden).toBe(false);
-      expect(send().disabled).toBe(false);
+      expect(status()).toContain('1 of 3 changes sent'); // the superseded 'Title 2' does not count
+      release(new Response(JSON.stringify({ url: 'https://github.com/o/r/issues/2' }), { status: 201 }));
+      await vi.waitFor(() => expect(uiAll('[data-review-status] a')).toHaveLength(2));
+      expect(status()).toContain('all 3 changes');
+      expect(readStore(localStorage)).toMatchObject({ revisions: [], sending: null });
+      expect(document.documentElement.classList.contains('review-on')).toBe(false);
     });
 
     it('turns review mode off when nothing is left', async () => {
@@ -3470,15 +3618,26 @@ describe('review overlay: untrusted revisions, proposed text only in review mode
       seed([rev()]);
       const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => { throw new DOMException('timed out', 'TimeoutError'); });
       vi.stubGlobal('fetch', fetchSpy);
-      start();
-      send().click();
-      await vi.waitFor(() => expect(status()).toBe(MESSAGES.en['error.timeout']));
-      expect(fetchSpy.mock.calls[0][1]!.signal).toBeInstanceOf(AbortSignal);
-      expect(send().disabled).toBe(false);
-      fetchSpy.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
-      send().click();
-      await vi.waitFor(() => expect(status()).toBe(MESSAGES.en['error.network']));
-      expect(readStore(localStorage).revisions).toHaveLength(1);
+      vi.useFakeTimers();
+      try {
+        start();
+        send().click();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(status()).toContain(MESSAGES.en['status.retrying']);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(fetchSpy).toHaveBeenCalledTimes(5); // the first try and four retries
+        expect(status()).toBe(MESSAGES.en['error.timeout']);
+        expect(fetchSpy.mock.calls[0][1]!.signal).toBeInstanceOf(AbortSignal);
+        expect(send().disabled).toBe(false);
+        fetchSpy.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+        send().click();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(status()).toBe(MESSAGES.en['error.network']);
+        expect(readStore(localStorage).revisions).toHaveLength(1);
+        expect(readStore(localStorage).sending).toBeNull(); // nothing delivered: a plain failure
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('loading a shared review has a timeout too', async () => {
@@ -3511,9 +3670,15 @@ describe('review overlay: untrusted revisions, proposed text only in review mode
       seed([rev()]);
       stop!();
       vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'webhook_failed', error: 'x' }), { status: 502 })));
-      start();
-      send().click();
-      await vi.waitFor(() => expect(status()).toBe(MESSAGES.en['error.webhook_failed']));
+      vi.useFakeTimers();
+      try {
+        start();
+        send().click();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(status()).toBe(MESSAGES.en['error.webhook_failed']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

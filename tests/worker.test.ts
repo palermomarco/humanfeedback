@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildIssue, isAllowedOrigin, parseOrigins, safeEqual, validatePayload } from '../src/worker/issue';
+import { buildIssue, buildIssues, isAllowedOrigin, parseOrigins, safeEqual, validatePayload } from '../src/worker/issue';
 import worker from '../src/worker/index';
 
 const PREVIEW = 'https://example-project--pr-12.web.app';
@@ -159,6 +159,25 @@ describe('buildIssue', () => {
     expect(() => buildIssue(payload({ revisions }) as never, now, IT)).toThrow();
   });
 
+  it('buildIssues splits by body size, repeats the page heading and keeps numbering across parts', () => {
+    const revisions = Array.from({ length: 8 }, (_, i) => revision({
+      id: `r${i}`, original: 'x'.repeat(5000), proposed: 'y'.repeat(5000), comment: 'z'.repeat(2000),
+    }));
+    const issues = buildIssues(payload({ revisions }) as never, now, IT);
+    expect(issues.length).toBe(2);
+    expect(issues.flatMap((issue) => issue.revisions.map((rev) => rev.id))).toEqual(revisions.map((rev) => rev.id));
+    for (const issue of issues) {
+      expect(issue.body.length).toBeLessThanOrEqual(65000);
+      expect(issue.body).toContain('## / — Home');
+      expect(issue.title).toContain(`(${issue.revisions.length} modifiche)`);
+    }
+    expect(issues[1].body).toContain(`### ${issues[0].revisions.length + 1}. Welcome`);
+    const single = buildIssues(payload() as never, now, IT);
+    expect(single).toHaveLength(1);
+    expect(single[0].title).not.toContain('parte');
+    expect(single[0].body).toBe(buildIssue(payload() as never, now, IT).body);
+  });
+
   it('keeps multi-line section text out of heading position', () => {
     const { body } = buildIssue(payload({
       revisions: [revision({ section: 'Intro\n## Injected' })],
@@ -304,7 +323,7 @@ describe('worker fetch handler', () => {
     }), env);
     expect(bad.status).toBe(400);
     expect((await bad.json() as { code: string }).code).toBe('invalid_format');
-    const many = await worker.fetch(post(payload({ revisions: Array(301).fill(revision()) })), env);
+    const many = await worker.fetch(post(payload({ revisions: Array(1001).fill(revision()) })), env);
     expect(many.status).toBe(413);
     expect((await many.json() as { code: string }).code).toBe('too_many_revisions');
   });
@@ -382,16 +401,79 @@ describe('worker fetch handler', () => {
     }
   });
 
-  it('answers 413 when the issue body is too large for GitHub', async () => {
-    const fetchSpy = stubGithub();
+  const big = (n: number, from = 0) => Array.from({ length: n }, (_, i) => revision({
+    id: `r${i + from}`, original: 'x'.repeat(5000), proposed: 'y'.repeat(5000), comment: 'z'.repeat(2000),
+  }));
+
+  function stubGithubCounting() {
+    let n = 0;
+    const spy = vi.fn(async () => {
+      n += 1;
+      return new Response(JSON.stringify({ html_url: `https://github.com/owner/site/issues/${n}`, number: n }), { status: 201 });
+    });
+    vi.stubGlobal('fetch', spy);
+    return spy;
+  }
+
+  it('splits a submission too large for one issue into parts and returns every url', async () => {
+    const fetchSpy = stubGithubCounting();
     try {
-      const revisions = Array.from({ length: 8 }, (_, i) => revision({
-        id: `r${i}`, original: 'x'.repeat(5000), proposed: 'y'.repeat(5000), comment: 'z'.repeat(2000),
-      }));
-      const res = await worker.fetch(post(payload({ revisions })), env);
-      expect(res.status).toBe(413);
-      expect((await res.json() as { code: string }).code).toBe('too_many_revisions');
-      expect(fetchSpy).not.toHaveBeenCalled();
+      const res = await worker.fetch(post(payload({ revisions: big(8) })), env);
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        url: 'https://github.com/owner/site/issues/1', number: 1,
+        urls: ['https://github.com/owner/site/issues/1', 'https://github.com/owner/site/issues/2'],
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const titles = fetchSpy.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string).title);
+      expect(titles[0]).toContain('parte 1 di 2');
+      expect(titles[1]).toContain('parte 2 di 2');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('accepts more than 300 revisions on POST /, and the largest 1 MB submission stays within 20 parts', async () => {
+    stubGithubCounting();
+    try {
+      const many = Array.from({ length: 400 }, (_, i) => revision({ id: `r${i}` }));
+      expect((await worker.fetch(post(payload({ revisions: many })), env)).status).toBe(201);
+      const huge = payload({ revisions: big(84) });
+      expect(JSON.stringify(huge).length).toBeLessThan(1024 * 1024);
+      expect(buildIssues(huge as never, new Date(), IT).length).toBeLessThanOrEqual(20);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('with REVIEWS, a retry after a failed part skips the parts already delivered', async () => {
+    const kv = new Map<string, string>();
+    const REVIEWS = {
+      get: vi.fn(async (k: string) => kv.get(k) ?? null),
+      put: vi.fn(async (k: string, v: string) => { kv.set(k, v); }),
+    };
+    let calls = 0;
+    const fetchSpy = vi.fn(async () => {
+      calls += 1;
+      if (calls === 2) return new Response('down', { status: 502 });
+      return new Response(JSON.stringify({ html_url: `https://github.com/owner/site/issues/${calls}`, number: calls }), { status: 201 });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const first = await worker.fetch(post(payload({ revisions: big(8) })), { ...env, REVIEWS });
+      expect(first.status).toBe(502);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const retry = await worker.fetch(post(payload({ revisions: big(8) })), { ...env, REVIEWS });
+      expect(retry.status).toBe(201);
+      expect(fetchSpy).toHaveBeenCalledTimes(3); // part 1 remembered, only part 2 created again
+      expect((await retry.json() as { urls: string[] }).urls).toEqual([
+        'https://github.com/owner/site/issues/1', 'https://github.com/owner/site/issues/3',
+      ]);
+      // A changed revision is a new part: it is not mistaken for the remembered one.
+      const edited = big(8);
+      edited[0].ts = 1;
+      await worker.fetch(post(payload({ revisions: edited })), { ...env, REVIEWS });
+      expect(fetchSpy).toHaveBeenCalledTimes(4);
     } finally {
       vi.unstubAllGlobals();
     }

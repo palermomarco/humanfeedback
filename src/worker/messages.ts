@@ -18,6 +18,7 @@ export const ISSUE_MESSAGES: Record<IssueLang, Record<string, string>> = {
     'issue.comment': '**Comment**',
     'issue.page_note': 'Page note',
     'issue.raw': 'Raw data (JSON)',
+    'issue.part': ' — part {part} of {total}',
   },
   it: {
     'issue.title': 'Revisione testi — {reviewer} — {date} ({count})',
@@ -34,6 +35,7 @@ export const ISSUE_MESSAGES: Record<IssueLang, Record<string, string>> = {
     'issue.comment': '**Commento**',
     'issue.page_note': 'Nota sulla pagina',
     'issue.raw': 'Dati grezzi (JSON)',
+    'issue.part': ' — parte {part} di {total}',
   },
 };
 

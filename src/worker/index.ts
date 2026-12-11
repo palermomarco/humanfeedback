@@ -4,13 +4,13 @@
 // are secrets (a webhook URL often embeds its own token).
 
 import {
-  buildIssue,
+  buildIssues,
   isAllowedOrigin,
   parseOrigins,
   safeEqual,
   validatePayload,
 } from './issue.js';
-import type { Payload } from './issue.js';
+import type { Issue, Payload } from './issue.js';
 import type { IssueLang } from './messages.js';
 
 export interface Env {
@@ -37,6 +37,19 @@ const SHARE_TTL = 90 * 24 * 60 * 60; // 90 days, in seconds
 const SHARE_ID = /^[a-z2-7]{20}$/;
 const WEBHOOK_TIMEOUT_MS = 10_000;
 const SHARE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+// A submission over one issue body is split into parts. MAX_BODY bounds them: rendered text is no longer
+// than its JSON, so 1 MB makes at most ~17 parts, two subrequests each (GitHub, webhook), inside the
+// free plan's 50. The revision cap bounds CPU time.
+const MAX_SUBMIT_REVISIONS = 1000;
+const SENT_TTL = 7 * 24 * 60 * 60; // how long a delivered part is remembered, in seconds
+
+// The part's identity: the same reviewer and revisions (each with its id and ts) give the same key, so a
+// retry of a part that was delivered but whose answer never arrived is recognized instead of duplicated.
+async function sentKey(reviewer: string, issue: Issue): Promise<string> {
+  const data = new TextEncoder().encode(JSON.stringify({ reviewer, revisions: issue.revisions }));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return `sent:${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
 
 function isHttpsUrl(raw: string): boolean {
   try {
@@ -82,7 +95,7 @@ function fail(code: string, error: string, status: number, origin?: string | nul
 }
 
 // Size limits, JSON parse and payload validation shared by POST / and POST /share.
-async function readPayload(request: Request, origin: string): Promise<Payload | Response> {
+async function readPayload(request: Request, origin: string, maxRevisions?: number): Promise<Payload | Response> {
   const contentLength = Number(request.headers.get('Content-Length') ?? '0');
   if (contentLength > MAX_BODY) {
     return fail('too_large', 'Submission too large', 413, origin);
@@ -95,7 +108,7 @@ async function readPayload(request: Request, origin: string): Promise<Payload | 
   } catch {
     return fail('invalid_format', 'Invalid format', 400, origin);
   }
-  const validation = validatePayload(parsed);
+  const validation = validatePayload(parsed, maxRevisions);
   if (!validation.ok) {
     return fail(validation.code, validation.error, validation.code === 'too_many_revisions' ? 413 : 400, origin);
   }
@@ -170,7 +183,7 @@ export default {
       }
     }
 
-    const body = await readPayload(request, origin!);
+    const body = await readPayload(request, origin!, isShare ? undefined : MAX_SUBMIT_REVISIONS);
     if (body instanceof Response) return body;
 
     if (isShare) {
@@ -180,65 +193,88 @@ export default {
     }
 
     const lang: IssueLang = env.ISSUE_LANG === 'it' ? 'it' : 'en';
-    let issue: { title: string; body: string };
-    try {
-      issue = buildIssue(body, new Date(), { lang, siteUrl: env.SITE_URL || origin! });
-    } catch {
-      return fail('too_many_revisions', 'Too many changes in one submission', 413, origin);
-    }
+    const issues = buildIssues(body, new Date(), { lang, siteUrl: env.SITE_URL || origin! });
 
-    const result: { url?: string; number?: number; webhook?: boolean } = {};
-
-    if (env.GITHUB_REPO && env.GITHUB_TOKEN) {
-      const api = env.GITHUB_API ?? 'https://api.github.com';
-      let gh: Response;
-      try {
-        gh = await fetch(`${api}/repos/${env.GITHUB_REPO}/issues`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
-            'Accept': 'application/vnd.github+json',
-            'Content-Type': 'application/json',
-            'X-GitHub-Api-Version': '2022-11-28',
-            'User-Agent': 'humanfeedback',
-          },
-          body: JSON.stringify({
-            title: issue.title,
-            body: issue.body,
-            labels: [env.ISSUE_LABEL || 'content-review'],
-          }),
-        });
-      } catch (error) {
-        console.error('GitHub request failed:', error instanceof Error ? error.message : 'network');
-        return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
-      }
-      if (!gh.ok) {
-        console.error('GitHub API error:', gh.status);
-        return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
-      }
-      const created = await gh.json() as { html_url?: string; number?: number };
-      result.url = created.html_url ?? '';
-      result.number = created.number ?? 0;
-    }
-
-    if (env.WEBHOOK_URL) {
-      const delivered = await postWebhook(env.WEBHOOK_URL, {
-        title: issue.title,
-        text: slackSafe(`${issue.title}\n\n${issue.body}`),
-        body: issue.body,
-        reviewer: body.reviewer,
-        siteUrl: env.SITE_URL || origin!,
-        revisions: body.revisions,
-      });
-      if (!delivered) {
-        // GitHub goes first. If its issue exists, a failing webhook must not turn the answer into an
-        // error: the reviewer would resend and the issue would be duplicated. Report `webhook: false`.
-        if (result.url === undefined) return fail('webhook_failed', 'Submission failed, try again later', 502, origin);
-        result.webhook = false;
+    // Parts go one at a time. A failure stops there: earlier parts are delivered (and, with the REVIEWS
+    // store, remembered so the retry skips them), the reviewer keeps everything and sends again.
+    const urls: string[] = [];
+    const result: { url?: string; number?: number; urls?: string[]; webhook?: boolean } = {};
+    for (const issue of issues) {
+      const key = env.REVIEWS ? await sentKey(body.reviewer, issue) : '';
+      const remembered = key ? await env.REVIEWS!.get(key) : null;
+      let part: { url?: string; number?: number; webhook?: boolean };
+      if (remembered !== null) {
+        part = JSON.parse(remembered);
       } else {
-        result.webhook = true;
+        const delivered = await deliver(issue, body, env, origin!);
+        if (delivered instanceof Response) return delivered;
+        part = delivered;
+        if (key) await env.REVIEWS!.put(key, JSON.stringify(part), { expirationTtl: SENT_TTL });
       }
+      if (part.url !== undefined) {
+        urls.push(part.url);
+        if (result.url === undefined) { result.url = part.url; result.number = part.number; }
+      }
+      if (part.webhook !== undefined) result.webhook = (result.webhook ?? true) && part.webhook;
     }
+    if (urls.length > 1) result.urls = urls;
     return json(result, 201, origin);
   },
 };
+
+// One issue to GitHub and/or the webhook: its result, or the error Response to answer with.
+async function deliver(issue: Issue, body: Payload, env: Env, origin: string): Promise<{ url?: string; number?: number; webhook?: boolean } | Response> {
+  const result: { url?: string; number?: number; webhook?: boolean } = {};
+
+  if (env.GITHUB_REPO && env.GITHUB_TOKEN) {
+    const api = env.GITHUB_API ?? 'https://api.github.com';
+    let gh: Response;
+    try {
+      gh = await fetch(`${api}/repos/${env.GITHUB_REPO}/issues`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${env.GITHUB_TOKEN}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'humanfeedback',
+        },
+        body: JSON.stringify({
+          title: issue.title,
+          body: issue.body,
+          labels: [env.ISSUE_LABEL || 'content-review'],
+        }),
+      });
+    } catch (error) {
+      console.error('GitHub request failed:', error instanceof Error ? error.message : 'network');
+      return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
+    }
+    if (!gh.ok) {
+      console.error('GitHub API error:', gh.status);
+      return fail('upstream_failed', 'Submission failed, try again later', 502, origin);
+    }
+    const created = await gh.json() as { html_url?: string; number?: number };
+    result.url = created.html_url ?? '';
+    result.number = created.number ?? 0;
+  }
+
+  if (env.WEBHOOK_URL) {
+    const delivered = await postWebhook(env.WEBHOOK_URL, {
+      title: issue.title,
+      text: slackSafe(`${issue.title}\n\n${issue.body}`),
+      body: issue.body,
+      reviewer: body.reviewer,
+      siteUrl: env.SITE_URL || origin,
+      revisions: issue.revisions,
+    });
+    if (!delivered) {
+      // GitHub goes first. If its issue exists, a failing webhook must not turn the answer into an
+      // error: the reviewer would resend and the issue would be duplicated. Report `webhook: false`.
+      if (result.url === undefined) return fail('webhook_failed', 'Submission failed, try again later', 502, origin);
+      result.webhook = false;
+    } else {
+      result.webhook = true;
+    }
+  }
+  return result;
+}

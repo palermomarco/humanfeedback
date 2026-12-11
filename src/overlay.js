@@ -26,6 +26,7 @@ export const MESSAGES = {
     'panel.note': 'Page note',
     'panel.note_add': 'Add note',
     'bar.send': 'Send',
+    'bar.resume': 'Resume sending',
     'bar.share': 'Share review',
     'panel.collapse': 'Collapse panel',
     'panel.expand': 'Expand panel',
@@ -56,6 +57,11 @@ export const MESSAGES = {
     'status.sending': 'Sending…',
     'status.sent': 'Thank you, your changes were sent. Reference: ',
     'status.sent_plain': 'Thank you, your changes were sent.',
+    'status.sent_many': 'Thank you, all {n} changes were sent. References: ',
+    'status.progress': 'Sending… {done} of {total} changes sent. Keep this page open until it finishes.',
+    'status.retrying': 'The server did not answer, trying again in a moment…',
+    'status.send_busy': 'This review is already being sent from another tab.',
+    'notice.incomplete': 'Sending not finished: {done} of {total} changes sent. The other {left} are only on this device until they are sent. Press "Resume sending", or keep a copy with "Download file" or "Copy prompt for agent" in the review panel.',
     'status.prompt_copied': 'Prompt copied.',
     'status.copy_manual': 'Copy the selected text.',
     'status.link_copied': 'Link copied: ',
@@ -93,6 +99,7 @@ export const MESSAGES = {
     'panel.note': 'Nota sulla pagina',
     'panel.note_add': 'Aggiungi nota',
     'bar.send': 'Invia',
+    'bar.resume': 'Riprendi invio',
     'bar.share': 'Condividi revisione',
     'panel.collapse': 'Comprimi pannello',
     'panel.expand': 'Espandi pannello',
@@ -123,6 +130,11 @@ export const MESSAGES = {
     'status.sending': 'Invio in corso…',
     'status.sent': 'Grazie, le tue modifiche sono state inviate. Riferimento: ',
     'status.sent_plain': 'Grazie, le tue modifiche sono state inviate.',
+    'status.sent_many': 'Grazie, tutte le {n} modifiche sono state inviate. Riferimenti: ',
+    'status.progress': 'Invio in corso… {done} di {total} modifiche inviate. Tieni aperta la pagina finché non finisce.',
+    'status.retrying': 'Il server non ha risposto, riprovo tra poco…',
+    'status.send_busy': "Questa revisione è già in invio da un'altra scheda.",
+    'notice.incomplete': `Invio non completato: {done} di {total} modifiche inviate. Le altre {left} sono solo su questo dispositivo finché non vengono inviate. Premi "Riprendi invio", oppure tienine una copia con "Scarica file" o "Copia prompt per l'agente" nel pannello di revisione.`,
     'status.prompt_copied': 'Prompt copiato.',
     'status.copy_manual': 'Copia il testo selezionato.',
     'status.link_copied': 'Link copiato: ',
@@ -221,10 +233,22 @@ export function readStore(storage, key = STORAGE_KEY) {
       reviewer: typeof value?.reviewer === 'string' ? value.reviewer.slice(0, REVIEWER_MAX) : '',
       key: typeof value?.key === 'string' ? value.key : '',
       revisions: Array.isArray(value?.revisions) ? value.revisions.map(cleanRevision).filter(Boolean) : [],
+      sending: cleanSending(value?.sending),
     };
   } catch {
-    return { reviewer: '', key: '', revisions: [] };
+    return { reviewer: '', key: '', revisions: [], sending: null };
   }
+}
+
+// Progress of a send split into batches: what was delivered so far, and whether it stopped on an error
+// (`paused`) or was cut off by the page going away (resumed on the next load).
+function cleanSending(raw) {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0);
+  const total = count(raw.total);
+  if (!total) return null;
+  const urls = Array.isArray(raw.urls) ? raw.urls.filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url)).slice(0, 200) : [];
+  return { total, done: Math.min(count(raw.done), total), urls, paused: raw.paused === true };
 }
 
 export function writeStore(storage, state, key = STORAGE_KEY) {
@@ -232,6 +256,7 @@ export function writeStore(storage, state, key = STORAGE_KEY) {
     reviewer: state.reviewer ?? '',
     key: state.key ?? '',
     revisions: state.revisions ?? [],
+    sending: state.revisions?.length ? state.sending ?? null : null,
   }));
 }
 
@@ -419,6 +444,29 @@ async function postPayload(url, state, fetchImpl, anonymous) {
 }
 
 export const sendRevisions = (endpoint, state, fetchImpl, anonymous) => postPayload(endpoint, state, fetchImpl, anonymous);
+
+// A batch fits one GitHub issue with its raw JSON (the issue body is about twice the JSON), and an older
+// Worker's 300-change cap. A 413 halves it anyway.
+const BATCH_REVISIONS = 100;
+const BATCH_CHARS = 25000;
+const RETRY_MS = [2000, 5000, 15000, 30000];
+
+// The next batch to send: pages in first-seen order, so a page's changes travel together.
+export function nextBatch(revisions, max = BATCH_REVISIONS, chars = BATCH_CHARS) {
+  const pages = [...new Set(revisions.map((rev) => rev.path))];
+  const batch = [];
+  let size = 0;
+  for (const rev of pages.flatMap((path) => revisions.filter((other) => other.path === path))) {
+    const length = JSON.stringify(rev).length;
+    if (batch.length && (batch.length >= max || size + length > chars)) break;
+    batch.push(rev);
+    size += length;
+  }
+  return batch;
+}
+
+// Worth trying again unchanged: no answer at all, or the Worker or GitHub briefly unavailable.
+const retryable = (error) => Boolean(error?.network) || error?.status === 429 || (error?.status >= 502 && error?.status <= 504);
 
 const trimSlashes = (endpoint) => endpoint.replace(/\/+$/, '');
 
@@ -765,6 +813,9 @@ label { display: grid; gap: 4px; font-size: 13px; }
 [data-review-status] { max-width: min(416px, calc(100vw - 32px)); padding: 8px 12px; background: ${V.bg};
   border: 1px solid ${V.line}; border-radius: ${V.radius}; font-size: 13px; overflow-wrap: anywhere; }
 [data-review-status]:empty { display: none; }
+[data-review-notice] { max-width: min(416px, calc(100vw - 32px)); margin: 0; padding: 8px 12px; background: ${V.bg};
+  border: 1px solid ${V.line}; border-left: 4px solid ${V.accent}; border-radius: ${V.radius}; font-size: 13px; overflow-wrap: anywhere; }
+[data-review-status] progress { display: block; width: 100%; margin-top: 6px; accent-color: ${V.accent}; }
 a { color: ${V.accent}; }
 [data-review-status] a { color: inherit; }
 
@@ -814,6 +865,7 @@ button[data-review-marker] { position: absolute; width: 24px; height: 24px; padd
     background: ${V.bg}; border-top: 1px solid ${V.line}; max-width: none; }
   [data-review-bar-buttons] > button { flex: 1 1 0; min-width: 0; }
   [data-review-status] { max-width: none; padding: 0; border: 0; background: transparent; }
+  [data-review-notice] { max-width: none; padding: 4px 8px; border-width: 0 0 0 4px; }
   [data-review-main-panel] { width: auto; max-height: 70vh; max-height: 70dvh; border-radius: 12px 12px 0 0; border-bottom: 0; padding: 12px 16px; }
   /* The header stays put; list, note, name and actions scroll together, so the list is never squeezed. */
   [data-review-main-panel] > [data-review-scroll] { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0;
@@ -1352,35 +1404,114 @@ function shareReview(ctx) {
   }, { endpoint: false, busy: false });
 }
 
-// The single Send path, used by the bar's button whether review mode is on or off.
+// Run `job` alone across this site's tabs (Web Locks); resolves to false when another tab holds the lock.
+async function exclusive(win, name, job) {
+  const locks = win.navigator?.locks;
+  if (typeof locks?.request !== 'function') { await job(); return true; }
+  return locks.request(name, { ifAvailable: true }, async (lock) => {
+    if (!lock) return false;
+    await job();
+    return true;
+  });
+}
+
+function showProgress(ctx, retrying = false) {
+  const { done, total } = ctx.state.sending;
+  setStatus(ctx, ctx.cfg.tr('status.progress', { done, total }));
+  if (retrying) ctx.status.append(` ${ctx.cfg.tr('status.retrying')}`);
+  const bar = ctx.doc.createElement('progress');
+  bar.max = total;
+  bar.value = done;
+  ctx.status.append(bar);
+}
+
+// The single Send path, used by the bar's button whether review mode is on or off. The review goes in
+// batches; each delivered batch leaves the device at once, so an interrupted send loses nothing and
+// resumes from what is left: retried here on a passing failure, or on the next page load.
 function send(ctx) {
-  const { doc, win, state, cfg } = ctx;
+  const { win, cfg } = ctx;
   if (!cfg.endpoint) return shareReview(ctx);
   return runGuarded(ctx, ctx.sendButton, async () => {
-    // What this request carries: edits saved while it is in flight (new id, or a newer ts) are not in it.
-    const sent = new Map(state.revisions.map((rev) => [rev.id, rev.ts]));
-    const data = await sendRevisions(cfg.endpoint, state, win.fetch.bind(win), cfg.tr('panel.anonymous'));
-    const gone = state.revisions.filter((rev) => sent.get(rev.id) === rev.ts);
-    state.revisions = state.revisions.filter((rev) => !gone.includes(rev));
-    // The page shows the deployed text again for what was sent, so the next edit cites it.
-    const here = win_path(doc);
-    for (const rev of gone) {
-      const el = rev.selector && rev.path === here ? resolveTarget(doc, rev) : null;
-      if (el && el !== ctx.edit?.el) restoreOriginal(el);
-    }
-    ctx.persist();
-    if (state.revisions.length) ctx.refresh();
-    else ctx.setOn(false); // also ends a half-finished edit, which then restores its element
-    if (ctx.disposed) return;
-    // Only an http(s) URL becomes a link: the Worker's answer is data, not markup.
-    if (/^https?:\/\//i.test(data.url ?? '')) {
-      setStatus(ctx, cfg.tr('status.sent'));
-      ctx.status.appendChild(linkTo(ctx, data.url, data.url));
-    } else {
-      setStatus(ctx, cfg.tr('status.sent_plain')); // a webhook-only setup has no issue to point at
-    }
-    if (!state.revisions.length) ctx.fab.focus?.(); // the Send button just disappeared
+    const ran = await exclusive(win, `${cfg.storageKey}:send`, () => sendBatches(ctx));
+    if (!ran) setStatus(ctx, cfg.tr('status.send_busy'));
   });
+}
+
+async function sendBatches(ctx) {
+  const { doc, win, state, cfg } = ctx;
+  const anonymous = cfg.tr('panel.anonymous');
+  const track = () => (state.sending ??= { total: 0, done: 0, urls: [], paused: false });
+  track().paused = false;
+  ctx.sending = true;
+  const guard = (event) => { event.preventDefault(); event.returnValue = ''; };
+  win.addEventListener('beforeunload', guard);
+  let max = BATCH_REVISIONS;
+  let attempt = 0;
+  try {
+    while (state.revisions.length && !ctx.disposed) {
+      track().total = track().done + state.revisions.length;
+      ctx.persist();
+      ctx.refresh();
+      showProgress(ctx, attempt > 0);
+      const batch = nextBatch(state.revisions, max);
+      // What this request carries: edits saved while it is in flight (new id, or a newer ts) are not in it.
+      const sent = new Map(batch.map((rev) => [rev.id, rev.ts]));
+      let data;
+      try {
+        data = await postPayload(cfg.endpoint, { ...state, revisions: batch }, win.fetch.bind(win), anonymous);
+      } catch (error) {
+        if (error?.status === 413 && batch.length > 1) { max = Math.ceil(batch.length / 2); continue; }
+        if (!retryable(error) || attempt >= RETRY_MS.length) throw error;
+        showProgress(ctx, true);
+        await new Promise((resolve) => { win.setTimeout(resolve, RETRY_MS[attempt]); });
+        attempt += 1;
+        continue;
+      }
+      attempt = 0;
+      const gone = state.revisions.filter((rev) => sent.get(rev.id) === rev.ts);
+      state.revisions = state.revisions.filter((rev) => !gone.includes(rev));
+      const progress = track();
+      progress.done += gone.length;
+      // Only an http(s) URL is kept: the Worker's answer is data, not markup.
+      for (const url of Array.isArray(data.urls) ? data.urls : [data.url]) {
+        if (/^https?:\/\//i.test(url ?? '')) progress.urls.push(url);
+      }
+      // The page shows the deployed text again for what was sent, so the next edit cites it.
+      const here = win_path(doc);
+      for (const rev of gone) {
+        const el = rev.selector && rev.path === here ? resolveTarget(doc, rev) : null;
+        if (el && el !== ctx.edit?.el) restoreOriginal(el);
+      }
+      ctx.persist();
+    }
+  } catch (error) {
+    // Nothing delivered yet is a plain failure; otherwise the review stays marked as half sent.
+    if (state.sending?.done) state.sending.paused = true;
+    else state.sending = null;
+    ctx.sending = false; // before refresh, which shows the half-sent notice
+    ctx.persist();
+    ctx.refresh();
+    setStatus(ctx, errorText(cfg, error));
+    return;
+  } finally {
+    win.removeEventListener('beforeunload', guard);
+    ctx.sending = false;
+  }
+  if (ctx.disposed) return; // left mid-send: the stored progress resumes on the next load
+  const { done, urls } = track();
+  state.sending = null;
+  ctx.persist();
+  ctx.setOn(false); // also ends a half-finished edit, which then restores its element
+  if (urls.length) {
+    setStatus(ctx, urls.length > 1 ? cfg.tr('status.sent_many', { n: done }) : cfg.tr('status.sent'));
+    urls.forEach((url, at) => {
+      if (at) ctx.status.append(', ');
+      ctx.status.appendChild(linkTo(ctx, url, url));
+    });
+  } else {
+    setStatus(ctx, cfg.tr('status.sent_plain')); // a webhook-only setup has no issue to point at
+  }
+  ctx.fab.focus?.(); // the Send button just disappeared
 }
 
 // The sheet starts collapsed on phones (the page is what the reviewer is tapping) and open elsewhere;
@@ -1626,6 +1757,10 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   status.setAttribute('data-review-status', '');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
+  // Stays up while a send is half done: the status line is shared with every other message.
+  const notice = doc.createElement('p');
+  notice.setAttribute('data-review-notice', '');
+  notice.hidden = true;
   const buttons = doc.createElement('div');
   buttons.setAttribute('data-review-bar-buttons', '');
   const fab = doc.createElement('button');
@@ -1638,7 +1773,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   sendButton.textContent = cfg.tr(cfg.endpoint ? 'bar.send' : 'bar.share');
   sendButton.hidden = true;
   buttons.append(fab, sendButton);
-  bar.append(status, buttons);
+  bar.append(notice, status, buttons);
   dock.append(bar);
   root.append(dock);
   doc.body.appendChild(host);
@@ -1655,7 +1790,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
 
   const ctx = {
     doc, win, cfg, state, persist, session, host, root, dock, bar, status, fab, sendButton,
-    markerItems: [], disposed: false, edit: null, path: win_path(doc), signature: '',
+    markerItems: [], disposed: false, sending: false, edit: null, path: win_path(doc), signature: '',
     isOn: () => doc.documentElement.classList.contains('review-on'),
   };
   // Proposed text is on the page only while review mode is on, and never on the element being edited.
@@ -1670,6 +1805,14 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     const n = state.revisions.length;
     const base = ctx.isOn() ? 'fab.label_close' : 'fab.label';
     fab.textContent = cfg.tr(n ? `${base}_count` : base, { n });
+    if (!n && !ctx.sending) state.sending = null;
+    const halfSent = Boolean(cfg.endpoint && state.sending && !ctx.sending);
+    notice.hidden = !halfSent;
+    if (halfSent) {
+      const { done } = state.sending;
+      notice.textContent = cfg.tr('notice.incomplete', { done, total: done + n, left: n });
+    }
+    if (cfg.endpoint) sendButton.textContent = cfg.tr(halfSent ? 'bar.resume' : 'bar.send');
     sendButton.hidden = n === 0;
     bar.toggleAttribute('data-review-pending', n > 0);
     ctx.signature = pageSignature(ctx);
@@ -1808,6 +1951,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   }
   if (sharedId) loadShared(ctx, sharedId);
   if (fragment !== null) loadFragment(ctx, fragment);
+  // A send cut off by the page going away (not one stopped on an error) carries on by itself.
+  if (cfg.endpoint && state.sending && !state.sending.paused && state.revisions.length) send(ctx);
   return cleanup;
 }
 
