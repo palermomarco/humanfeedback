@@ -1,6 +1,6 @@
 {
   "name": "humanfeedback",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Clients tap text or images on your site, propose changes, and you get them as an agent-ready prompt, a share link, a GitHub issue or a webhook call.",
   "type": "module",
   "license": "MIT",
