@@ -288,7 +288,7 @@ It was run on Cloudflare Workers and on Node only.
 - The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.0`) or copy the file to your own site.
 - The key and `ALLOWED_ORIGINS` stop other websites from using your Worker. They do not stop a program that sends its own `Origin` header and has the key.
 - Telemetry is off by default. The site owner turns it on with `telemetry` or `data-review-telemetry`.
-- When it is on, the overlay posts an event after review mode opens the first time on that page load (`review_started`), a change or page note is saved (`change_saved`), the agent prompt is copied (`prompt_copied`), a review is shared (`review_shared`), a review file is downloaded (`review_downloaded`), or a send to the backend finishes (`review_sent`).
+- When it is on, the overlay posts an event after review mode opens the first time on that page load (`review_started`), a change or page note is saved (`change_saved`), the agent prompt is copied (`prompt_copied`), a review is shared (`review_shared`), a review file download starts (`review_downloaded`), or a send to the backend finishes (`review_sent`).
 - The body is exactly `{"e": <event>, "v": <version>}`. It does not include page text, URLs, names, cookies or reviewer identifiers.
 - `on` posts to `https://humanfeedback.dev/api/e`. Any other value is used as the URL, so you can count events on your own server.
 - `https://humanfeedback.dev/api/e` adds one to a daily count per site, event and version. The site is a keyed hash of the page's domain, not the domain itself. The IP address is used for rate limiting only and is not stored.
