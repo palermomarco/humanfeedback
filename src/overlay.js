@@ -1699,6 +1699,7 @@ async function loadFragment(ctx, encoded) {
 }
 
 let cleanupReview = null;
+let startedTracked = false; // once per page load, however many times initReview runs
 
 // Options passed in code, then `data-review-*` attributes on the first <script> that has any, then defaults.
 function findScript(doc) {
@@ -1721,6 +1722,12 @@ function isActivated(win, param, storage, flagKey) {
 }
 
 // Returns a function that removes the overlay and its listeners again.
+// `on`, or an address of the owner's own; anything else ("off", "false", a typo) sends nothing.
+function telemetryUrl(value) {
+  if (value === 'on') return `${TELEMETRY_ORIGIN}/api/e`;
+  return /^(https?:\/\/|\/)/.test(value ?? '') ? value : '';
+}
+
 export function initReview(doc, win = doc.defaultView ?? globalThis.window, options = {}) {
   if (!doc?.body) return undefined;
   cleanupReview?.();
@@ -1731,7 +1738,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   const messages = { ...MESSAGES[lang], ...options.messages };
   const cfg = {
     endpoint: options.endpoint ?? attr('endpoint') ?? '',
-    telemetry: options.telemetry ?? attr('telemetry') ?? '',
+    telemetry: telemetryUrl(options.telemetry ?? attr('telemetry')),
     keyParam: options.keyParam || attr('key-param') || 'review_key',
     storageKey: options.storageKey || attr('storage-key') || STORAGE_KEY,
     messages,
@@ -1808,18 +1815,17 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     markerItems: [], disposed: false, sending: false, edit: null, path: win_path(doc), signature: '',
     isOn: () => doc.documentElement.classList.contains('review-on'),
   };
-  let started = false;
   ctx.track = (event) => {
     if (!cfg.telemetry || win.navigator?.globalPrivacyControl === true) return;
-    const url = cfg.telemetry === 'on' ? `${TELEMETRY_ORIGIN}/api/e` : cfg.telemetry;
     try {
-      Promise.resolve(win.fetch(url, {
+      Promise.resolve(win.fetch(cfg.telemetry, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify({ e: event, v: VERSION }),
         mode: 'no-cors',
         keepalive: true,
         credentials: 'omit',
+        referrerPolicy: 'strict-origin', // the page's own policy could put its full address in Referer
       })).catch(() => {});
     } catch { /* telemetry never affects the review action */ }
   };
@@ -1866,8 +1872,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
       restoreApplied(doc);
     }
     ctx.refresh();
-    if (on && !wasOn && !started) {
-      started = true;
+    if (on && !wasOn && cfg.telemetry && !startedTracked) {
+      startedTracked = true;
       ctx.track('review_started');
     }
   };

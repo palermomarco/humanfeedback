@@ -182,7 +182,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 | Option | Script attribute | Default |
 |---|---|---|
 | `endpoint` | `data-review-endpoint` | empty. Without it, **Share review** shares a link and nothing is sent |
-| `telemetry` | `data-review-telemetry` | empty. Off. `on` posts to `https://humanfeedback.dev/api/e`. Any other value is used as the URL |
+| `telemetry` | `data-review-telemetry` | off. `on`, or an address of your own (see [Telemetry](#telemetry)) |
 | `lang` | `data-review-lang` | base language of `<html lang>`, then `en` |
 | `activate` | `data-review-activate` | not set (always visible). Otherwise the name of the URL parameter that shows the button |
 | `keyParam` | `data-review-key-param` | `review_key` (the URL parameter that carries the review key) |
@@ -287,14 +287,28 @@ It was run on Cloudflare Workers and on Node only.
 - A share link can only propose changes to text and image notes. Entries that point at anything else are dropped, text is applied as text and never as markup, and proposed text shows only while review mode is on.
 - The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.0`) or copy the file to your own site.
 - The key and `ALLOWED_ORIGINS` stop other websites from using your Worker. They do not stop a program that sends its own `Origin` header and has the key.
-- Telemetry is off by default. The site owner turns it on with `telemetry` or `data-review-telemetry`.
-- When it is on, the overlay posts an event after review mode opens the first time on that page load (`review_started`), a change or page note is saved (`change_saved`), the agent prompt is copied (`prompt_copied`), a review is shared (`review_shared`), a review file download starts (`review_downloaded`), or a send to the backend finishes (`review_sent`).
-- The body is exactly `{"e": <event>, "v": <version>}`. It does not include page text, URLs, names, cookies or reviewer identifiers.
-- `on` posts to `https://humanfeedback.dev/api/e`. Any other value is used as the URL, so you can count events on your own server.
-- `https://humanfeedback.dev/api/e` adds one to a daily count per site, event and version. The site is a keyed hash of the page's domain, not the domain itself. The IP address is used for rate limiting only and is not stored.
-- Like any web request, it carries the page's origin and the browser's usual headers.
-- If the browser has Global Privacy Control on, nothing is sent.
-- A blocked request, an offline page or a Content-Security-Policy that forbids the call does not affect the review. The reviewer sees nothing.
+- Telemetry is off unless the site owner turns it on (see below).
+
+## Telemetry
+
+Off by default. Add `data-review-telemetry="on"` to the script tag to help us see how humanfeedback is used, or set your own address (`https://…` or `/path`) to count events on your own server. Any other value leaves it off.
+
+**What is sent.** One small `POST` for each of these events, with the body `{"e": <event>, "v": <version>}` and nothing else. No page text, page address, names, cookies or reviewer identifiers.
+
+| Event | When |
+|---|---|
+| `review_started` | review mode opens for the first time on a page load |
+| `change_saved` | a change or a note is saved |
+| `prompt_copied` | the agent prompt is copied |
+| `review_shared` | a review link is copied, or sent through the share sheet |
+| `review_downloaded` | the download of a review file starts |
+| `review_sent` | a send to the backend is complete |
+
+Like any web request, it also carries the site's origin (`https://example.com`), the IP address and the browser's usual headers. If the browser has Global Privacy Control on, nothing is sent.
+
+**What we keep.** With `on`, requests go to `https://humanfeedback.dev/api/e`, run by Marco Palermo on Cloudflare, which processes the request. The server adds one to a daily count per site, event and version. The site is stored as a keyed hash of its domain: the stored value does not show the domain, but we could check it against a domain we already know. The IP address is used for rate limiting only and is not stored. The counts have no fixed end date. If you turn telemetry on, mention it in your own privacy notice.
+
+**If it is blocked.** The review works the same. A Content-Security-Policy that forbids the call logs an error in the browser console: allow `connect-src https://humanfeedback.dev`, or leave telemetry off.
 
 ## FAQ
 

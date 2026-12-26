@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error This project intentionally omits @types/node; Vitest runs this in Node.
 import { readFileSync } from 'node:fs';
 import {
@@ -207,6 +207,9 @@ describe('review overlay', () => {
 });
 
 describe('telemetry', () => {
+  // A fresh module for each test is a fresh page load: review_started is sent once per load.
+  let init: typeof initReview;
+  let stop: (() => void) | undefined;
   const PAGE = '<main><h1 id="h">Title</h1><p id="p">First</p></main>';
   const events = (spy: any): Array<{ e: string; v: string }> => spy.mock.calls
     .filter(([url]: [string]) => String(url).endsWith('/api/e'))
@@ -216,18 +219,24 @@ describe('telemetry', () => {
   const setup = (options: Record<string, unknown> = {}) => {
     document.body.innerHTML = PAGE;
     window.history.replaceState(null, '', '/');
-    return initReview(document, window, options);
+    stop = init(document, window, options);
   };
   const revision = () => ({ id: 'r1', path: '/', pageTitle: 'Title', selector: '#p', section: 'Title', tag: 'p', original: 'First', proposed: 'Changed', comment: '', ts: 1 });
   const seed = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ reviewer: '', key: '', revisions: [revision()] }));
 
-  beforeEach(() => {
+  afterEach(() => { stop?.(); stop = undefined; });
+
+  beforeEach(async () => {
     document.body.innerHTML = '';
     document.head.querySelectorAll('script[data-review-activate], script[data-review-telemetry]').forEach((el) => el.remove());
     document.documentElement.classList.remove('review-on');
     sessionStorage.clear(); localStorage.clear();
     window.history.replaceState(null, '', '/');
     vi.restoreAllMocks();
+    vi.resetModules();
+    initReview(document, window)?.(); // the overlay this file's own import started
+    ({ initReview: init } = await import('../src/overlay.js')); // importing starts one too
+    stop = init(document, window);
   });
 
   it('VERSION matches package.json', () => {
@@ -248,10 +257,32 @@ describe('telemetry', () => {
     expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
     const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://humanfeedback.dev/api/e');
-    expect(init).toMatchObject({ method: 'POST', mode: 'no-cors', keepalive: true, credentials: 'omit' });
+    expect(init).toMatchObject({ method: 'POST', mode: 'no-cors', keepalive: true, credentials: 'omit', referrerPolicy: 'strict-origin' });
   });
 
-  it('uses a non-on telemetry value as the URL', () => {
+  it('sends review_started once when initReview runs again on the same page', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    setup({ telemetry: 'on' }); // review mode reopens from the session
+    expect(query('[data-review-main-panel]')).not.toBeNull();
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
+  });
+
+  it('counts the start when a first run without telemetry already reopened review mode', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    sessionStorage.setItem(`${STORAGE_KEY}:on`, '1');
+    setup();
+    setup({ telemetry: 'on' });
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
+  });
+
+  it.each(['off', 'false', 'true', '0', ''])('sends nothing for telemetry "%s"', (telemetry) => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('uses an address as the URL', () => {
     const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
     setup({ telemetry: '/custom/e' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
     expect(spy.mock.calls[0][0]).toBe('/custom/e');
@@ -263,7 +294,7 @@ describe('telemetry', () => {
     script.setAttribute('data-review-telemetry', '/custom/e');
     document.head.append(script);
     const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-    initReview(document, window);
+    stop = init(document, window);
     query<HTMLButtonElement>('[data-review-fab]')!.click();
     expect(spy.mock.calls[0][0]).toBe('/custom/e');
   });
@@ -271,24 +302,26 @@ describe('telemetry', () => {
   it('does not track an owner-gated overlay before activation', () => {
     document.body.innerHTML = `${PAGE}<script data-review-activate="owner"></script>`;
     const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-    initReview(document, window, { telemetry: 'on' });
+    stop = init(document, window, { telemetry: 'on' });
     expect(query('[data-review-fab]')).toBeNull();
     expect(events(spy)).toEqual([]);
   });
 
-  it('a rejected or throwing fetch never surfaces', async () => {
+  it('a throwing fetch never surfaces', () => {
     vi.spyOn(window, 'fetch').mockImplementation(() => { throw new Error('blocked'); });
     setup({ telemetry: 'on' });
     expect(() => query<HTMLButtonElement>('[data-review-fab]')!.click()).not.toThrow();
     expect(query('[data-review-main-panel]')).not.toBeNull();
-    vi.restoreAllMocks();
-    const rejected = vi.spyOn(window, 'fetch').mockRejectedValue(new Error('blocked'));
-    document.documentElement.classList.remove('review-on');
-    sessionStorage.clear(); // or the new overlay would open by itself and the click would close it
+  });
+
+  it('a rejected fetch never surfaces', async () => {
+    // Not a spy: a spy marks its promises as handled. Without the catch, Vitest fails on the unhandled rejection.
+    const original = window.fetch;
+    window.fetch = () => Promise.reject(new Error('blocked'));
     setup({ telemetry: 'on' });
     query<HTMLButtonElement>('[data-review-fab]')!.click();
-    await Promise.resolve();
-    expect(rejected).toHaveBeenCalledTimes(1);
+    window.fetch = original;
+    await new Promise((resolve) => { setTimeout(resolve); });
     expect(query('[data-review-main-panel]')).not.toBeNull();
   });
 
