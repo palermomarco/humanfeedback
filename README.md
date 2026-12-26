@@ -147,8 +147,8 @@ In the real issue the text blocks are fenced code blocks.
 ## Use it with Claude Code, Codex or Cursor
 
 1. Add the script tag to the page.
-2. Send the reviewer the page link.
-3. Paste the copied prompt into Claude Code, Codex or Cursor, in the site's repository.
+2. Send the reviewer the page link. They make their changes, tap **Share review** and send you the link it gives them.
+3. Open that link, tap **Copy prompt for agent** and paste the prompt into Claude Code, Codex or Cursor, in the site's repository.
 4. Read the agent's report. It lists each change as applied, unresolved or skipped.
 
 ## Where it works
