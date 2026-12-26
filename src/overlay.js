@@ -3,6 +3,8 @@
 // (see src/worker), which opens a GitHub issue, or travel in a share link that needs no server.
 
 export const STORAGE_KEY = 'review-overlay';
+export const VERSION = '0.3.0';
+const TELEMETRY_ORIGIN = 'https://humanfeedback.dev';
 export const EDITABLE = 'h1,h2,h3,h4,h5,p,li,dt,dd,summary,blockquote,figcaption,th,td,a,button,label';
 // Elements that take a note instead of a text edit.
 export const MEDIA = 'img,video';
@@ -1073,12 +1075,13 @@ function openEditPanel(ctx, el) {
       }
     }
     const back = closing();
-    saveRevision(doc, state, el, media
+    const saved = saveRevision(doc, state, el, media
       ? { original: '', proposed: '', comment: commentField.value }
       : { proposed: textOf(el), comment: commentField.value });
     endEdit(ctx, true);
     persist();
     refresh();
+    if (saved) ctx.track('change_saved');
     back();
   };
   const onKey = (event) => {
@@ -1176,10 +1179,13 @@ function openNote(ctx, rev) {
     if (!comment) return;
     // By id, at action time: the note object may have been replaced since the editor opened.
     const live = rev && state.revisions.find((r) => r.id === rev.id);
-    if (live) { live.comment = comment; live.ts = Date.now(); } else if (!rev) pageNote(doc, state, comment);
+    let saved = false;
+    if (live) { live.comment = comment; live.ts = Date.now(); saved = true; }
+    else if (!rev) { pageNote(doc, state, comment); saved = true; }
     persist();
     wrap.remove();
     refresh();
+    if (saved) ctx.track('change_saved');
   });
   wrap.append(input, save);
   panel.querySelector('[data-review-note]').after(wrap);
@@ -1394,13 +1400,17 @@ function shareReview(ctx) {
       try {
         await win.navigator.share({ title: doc.title, text: cfg.tr('share.text'), url });
         setStatus(ctx, cfg.tr('status.share_sent'));
+        ctx.track('review_shared');
         return;
       } catch (error) {
         if (error?.name === 'AbortError') { setStatus(ctx, ''); return; } // the reviewer closed the sheet
         // Any other refusal: the link can still be copied.
       }
     }
-    await copyLink(ctx, url, () => setStatus(ctx, cfg.tr('status.share_copied')));
+    await copyLink(ctx, url, () => {
+      setStatus(ctx, cfg.tr('status.share_copied'));
+      ctx.track('review_shared');
+    });
   }, { endpoint: false, busy: false });
 }
 
@@ -1511,6 +1521,7 @@ async function sendBatches(ctx) {
   } else {
     setStatus(ctx, cfg.tr('status.sent_plain')); // a webhook-only setup has no issue to point at
   }
+  ctx.track('review_sent');
   ctx.fab.focus?.(); // the Send button just disappeared
 }
 
@@ -1594,6 +1605,7 @@ function renderMainPanel(ctx) {
     a.download = `review-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    ctx.track('review_downloaded');
   });
 
   const shareButton = panel.querySelector('[data-review-share]');
@@ -1602,6 +1614,7 @@ function renderMainPanel(ctx) {
     await copyLink(ctx, href, () => {
       setStatus(ctx, cfg.tr('status.link_copied'));
       ctx.status.appendChild(linkTo(ctx, href, shorten(href)));
+      ctx.track('review_shared');
     });
   }, { endpoint: false, busy: Boolean(cfg.endpoint) }));
 
@@ -1631,6 +1644,7 @@ function renderMainPanel(ctx) {
     if (!state.revisions.length) { setStatus(ctx, cfg.tr('status.nothing')); return; }
     await copyOrFallback(ctx, buildPrompt(state, win.location.origin, doc), () => {
       setStatus(ctx, cfg.tr('status.prompt_copied'));
+      ctx.track('prompt_copied');
     });
   });
 }
@@ -1717,6 +1731,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   const messages = { ...MESSAGES[lang], ...options.messages };
   const cfg = {
     endpoint: options.endpoint ?? attr('endpoint') ?? '',
+    telemetry: options.telemetry ?? attr('telemetry') ?? '',
     keyParam: options.keyParam || attr('key-param') || 'review_key',
     storageKey: options.storageKey || attr('storage-key') || STORAGE_KEY,
     messages,
@@ -1793,6 +1808,21 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     markerItems: [], disposed: false, sending: false, edit: null, path: win_path(doc), signature: '',
     isOn: () => doc.documentElement.classList.contains('review-on'),
   };
+  let started = false;
+  ctx.track = (event) => {
+    if (!cfg.telemetry || win.navigator?.globalPrivacyControl === true) return;
+    const url = cfg.telemetry === 'on' ? `${TELEMETRY_ORIGIN}/api/e` : cfg.telemetry;
+    try {
+      Promise.resolve(win.fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({ e: event, v: VERSION }),
+        mode: 'no-cors',
+        keepalive: true,
+        credentials: 'omit',
+      })).catch(() => {});
+    } catch { /* telemetry never affects the review action */ }
+  };
   // Proposed text is on the page only while review mode is on, and never on the element being edited.
   ctx.apply = () => { if (ctx.isOn()) applyRevisions(doc, state, ctx.edit?.el); };
   const syncSpacer = () => {
@@ -1822,6 +1852,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   };
 
   const setOn = (on) => {
+    const wasOn = ctx.isOn();
     doc.documentElement.classList.toggle('review-on', on);
     fab.setAttribute('aria-expanded', String(on));
     if (on) {
@@ -1835,6 +1866,10 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
       restoreApplied(doc);
     }
     ctx.refresh();
+    if (on && !wasOn && !started) {
+      started = true;
+      ctx.track('review_started');
+    }
   };
   ctx.setOn = setOn;
   ctx.refresh();
