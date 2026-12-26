@@ -306,7 +306,7 @@ Off by default. Add `data-review-telemetry="on"` to the script tag to help us se
 
 Like any web request, it also carries the site's origin (`https://example.com`), the IP address and the browser's usual headers. If the browser has Global Privacy Control on, nothing is sent.
 
-**What we keep.** With `on`, requests go to `https://humanfeedback.dev/api/e`, run by Marco Palermo on Cloudflare, which processes the request. The server adds one to a daily count per site, event and version. The site is stored as a keyed hash of its domain: the stored value does not show the domain, but we could check it against a domain we already know. The IP address is used for rate limiting only and is not stored. The counts have no fixed end date. If you turn telemetry on, mention it in your own privacy notice.
+**What we keep.** With `on`, requests go to `https://humanfeedback.dev/api/e`, run by Marco Palermo on Cloudflare, which processes the request. The server adds one to a daily count per site, event and version. The site is stored as a keyed hash of its domain: the stored value does not show the domain, but we could check it against a domain we already know. Local addresses such as `localhost` are counted together as `dev`, and requests without a usable origin as `unknown`. The IP address is used for rate limiting only and is not stored. The counts have no fixed end date. If you turn telemetry on, mention it in your own privacy notice.
 
 **If it is blocked.** The review works the same. A Content-Security-Policy that forbids the call logs an error in the browser console: allow `connect-src https://humanfeedback.dev`, or leave telemetry off.
 
