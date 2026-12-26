@@ -1,11 +1,11 @@
 {
   "name": "humanfeedback",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Clients tap text or images on your site, propose changes, and you get them as an agent-ready prompt, a share link, a GitHub issue or a webhook call.",
   "type": "module",
   "license": "MIT",
   "repository": "github:palermomarco/humanfeedback",
-  "homepage": "https://humanfeedback.palermomarco.com",
+  "homepage": "https://humanfeedback.dev",
   "bugs": {
     "url": "https://github.com/palermomarco/humanfeedback/issues"
   },
@@ -17,7 +17,14 @@
     "client",
     "ai-agent",
     "static-site",
-    "overlay"
+    "overlay",
+    "claude-code",
+    "codex",
+    "cursor",
+    "website-feedback",
+    "visual-feedback",
+    "website-annotation",
+    "client-feedback"
   ],
   "files": [
     "src",

@@ -3,7 +3,7 @@
 // (see src/worker), which opens a GitHub issue, or travel in a share link that needs no server.
 
 export const STORAGE_KEY = 'review-overlay';
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 const TELEMETRY_ORIGIN = 'https://humanfeedback.dev';
 export const EDITABLE = 'h1,h2,h3,h4,h5,p,li,dt,dd,summary,blockquote,figcaption,th,td,a,button,label';
 // Elements that take a note instead of a text edit.
