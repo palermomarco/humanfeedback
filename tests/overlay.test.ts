@@ -246,7 +246,8 @@ describe('telemetry', () => {
     const fab = query<HTMLButtonElement>('[data-review-fab]')!;
     fab.click(); fab.click(); fab.click();
     expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
-    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://humanfeedback.dev/api/e');
     expect(init).toMatchObject({ method: 'POST', mode: 'no-cors', keepalive: true, credentials: 'omit' });
   });
 
@@ -281,9 +282,14 @@ describe('telemetry', () => {
     expect(() => query<HTMLButtonElement>('[data-review-fab]')!.click()).not.toThrow();
     expect(query('[data-review-main-panel]')).not.toBeNull();
     vi.restoreAllMocks();
-    vi.spyOn(window, 'fetch').mockRejectedValue(new Error('blocked'));
+    const rejected = vi.spyOn(window, 'fetch').mockRejectedValue(new Error('blocked'));
+    document.documentElement.classList.remove('review-on');
+    sessionStorage.clear(); // or the new overlay would open by itself and the click would close it
+    setup({ telemetry: 'on' });
     query<HTMLButtonElement>('[data-review-fab]')!.click();
     await Promise.resolve();
+    expect(rejected).toHaveBeenCalledTimes(1);
+    expect(query('[data-review-main-panel]')).not.toBeNull();
   });
 
   it('respects Global Privacy Control', () => {
@@ -344,9 +350,13 @@ describe('telemetry', () => {
     delete (navigator as any).share;
     query<HTMLButtonElement>('[data-review-send]')!.click();
     await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'review_shared')).toHaveLength(2));
+    spy.mockImplementation(async (url: RequestInfo | URL) =>
+      String(url).endsWith('/share') ? new Response(JSON.stringify({ id: 'abcdefghij' }), { status: 201 }) : new Response(null, { status: 204 }));
+    setup({ endpoint: '/send', telemetry: 'on' });
     query<HTMLButtonElement>('[data-review-fab]')!.click();
     query<HTMLButtonElement>('[data-review-share]')!.click();
     await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'review_shared')).toHaveLength(3));
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('?review=abcdefghij'));
     expect(share).toHaveBeenCalledTimes(1);
     delete (navigator as any).clipboard;
   });
@@ -387,12 +397,13 @@ describe('telemetry', () => {
       if (String(url).endsWith('/api/e')) return new Response(null, { status: 204 });
       requests.push(String(url));
       if (requests.length === 1) return new Response(JSON.stringify({ url: 'https://example.test/issue' }), { status: 201 });
-      throw new Error('offline');
+      return new Response('{}', { status: 400 });
     });
     // A second init creates a fresh session with one batch already delivered and the next failing.
     setup({ endpoint: '/send', telemetry: 'on' });
     query<HTMLButtonElement>('[data-review-send]')!.click();
-    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).sending?.paused).toBe(true));
+    expect(requests).toHaveLength(2);
     expect(events(spy).filter((e) => e.e === 'review_sent')).toHaveLength(1);
   });
 });
