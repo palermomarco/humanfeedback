@@ -4,7 +4,7 @@
 
 **Your client taps text or images on your site and proposes a change. You get it as a prompt for your AI agent, a share link, a GitHub issue or a webhook call.**
 
-Website: [humanfeedback.palermomarco.com](https://humanfeedback.palermomarco.com)
+Website: [humanfeedback.dev](https://humanfeedback.dev)
 
 ![Phone recording of a review](https://raw.githubusercontent.com/palermomarco/humanfeedback/main/docs/demo.gif)
 
@@ -15,7 +15,7 @@ Recorded in Chrome's phone emulation on the example page. The reviewer taps the 
 Add this one line before `</body>` on any page:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.2/src/overlay.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js"></script>
 ```
 
 A **Review** button appears at the bottom of the page. No account, no server, no build step.
@@ -23,7 +23,7 @@ A **Review** button appears at the bottom of the page. No account, no server, no
 To try it on any site without installing anything, create a browser bookmark with this as its address, then click the bookmark on the page you want to review:
 
 ```text
-javascript:void(import('https://cdn.jsdelivr.net/npm/humanfeedback@0.2/src/overlay.js'))
+javascript:void(import('https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js'))
 ```
 
 Sites with a strict Content-Security-Policy block it.
@@ -144,6 +144,13 @@ Use a photo of our own sourdough, not a drawing.
 
 In the real issue the text blocks are fenced code blocks.
 
+## Use it with Claude Code, Codex or Cursor
+
+1. Add the script tag to the page.
+2. Send the reviewer the page link. They make their changes, tap **Share review** and send you the link it gives them.
+3. Open that link, tap **Copy prompt for agent** and paste the prompt into Claude Code, Codex or Cursor, in the site's repository.
+4. Read the agent's report. It lists each change as applied, unresolved or skipped.
+
 ## Where it works
 
 Any page where you can add a script tag.
@@ -167,7 +174,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 
 ```html
 <script type="module">
-  import { initReview } from 'https://cdn.jsdelivr.net/npm/humanfeedback@0.2/src/overlay.js';
+  import { initReview } from 'https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js';
   initReview(document, window, { lang: 'it' });
 </script>
 ```
@@ -175,6 +182,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 | Option | Script attribute | Default |
 |---|---|---|
 | `endpoint` | `data-review-endpoint` | empty. Without it, **Share review** shares a link and nothing is sent |
+| `telemetry` | `data-review-telemetry` | off. `on`, or an address of your own (see [Telemetry](#telemetry)) |
 | `lang` | `data-review-lang` | base language of `<html lang>`, then `en` |
 | `activate` | `data-review-activate` | not set (always visible). Otherwise the name of the URL parameter that shows the button |
 | `keyParam` | `data-review-key-param` | `review_key` (the URL parameter that carries the review key) |
@@ -210,7 +218,7 @@ The backend is one `fetch(request, env)` function in `dist/worker/index.js`. `ex
 6. Point the script tag at the Worker:
 
    ```html
-   <script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.2/src/overlay.js"
+   <script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js"
            data-review-endpoint="https://your-worker.your-account.workers.dev"></script>
    ```
 
@@ -277,8 +285,30 @@ It was run on Cloudflare Workers and on Node only.
 - A fragment share link (`#review=...`) holds the review inside the link. Browsers do not send the fragment to any server. Anyone who has the link can read the review, and so can any app you paste it into.
 - A short share link (`?review=<id>`) is stored in your Worker for 90 days. Anyone who has it can read it.
 - A share link can only propose changes to text and image notes. Entries that point at anything else are dropped, text is applied as text and never as markup, and proposed text shows only while review mode is on.
-- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.2.0`) or copy the file to your own site.
+- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.0`) or copy the file to your own site.
 - The key and `ALLOWED_ORIGINS` stop other websites from using your Worker. They do not stop a program that sends its own `Origin` header and has the key.
+- Telemetry is off unless the site owner turns it on (see below).
+
+## Telemetry
+
+Off by default. Add `data-review-telemetry="on"` to the script tag to help us see how humanfeedback is used, or set your own address (`https://…` or `/path`) to count events on your own server. Any other value leaves it off.
+
+**What is sent.** One small `POST` for each of these events, with the body `{"e": <event>, "v": <version>}` and nothing else. No page text, page address, names, cookies or reviewer identifiers.
+
+| Event | When |
+|---|---|
+| `review_started` | review mode opens for the first time on a page load |
+| `change_saved` | a change or a note is saved |
+| `prompt_copied` | the agent prompt is copied |
+| `review_shared` | a review link is copied, or sent through the share sheet |
+| `review_downloaded` | the download of a review file starts |
+| `review_sent` | a send to the backend is complete |
+
+Like any web request, it also carries the site's origin (`https://example.com`), the IP address and the browser's usual headers. If the browser has Global Privacy Control on, nothing is sent.
+
+**What we keep.** With `on`, requests go to `https://humanfeedback.dev/api/e`, run by Marco Palermo on Cloudflare, which processes the request. The server adds one to a daily count per site, event and version. The site is stored as a keyed hash of its domain: the stored value does not show the domain, but we could check it against a domain we already know. Local addresses such as `localhost` are counted together as `dev`, and requests without a usable origin as `unknown`. The IP address is used for rate limiting only and is not stored. Counts are deleted after 13 months. If you turn telemetry on, mention it in your own privacy notice.
+
+**If it is blocked.** The review works the same. A Content-Security-Policy that forbids the call logs an error in the browser console: allow `connect-src https://humanfeedback.dev`, or leave telemetry off.
 
 ## FAQ
 

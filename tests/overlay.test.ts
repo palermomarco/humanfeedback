@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @ts-expect-error This project intentionally omits @types/node; Vitest runs this in Node.
+import { readFileSync } from 'node:fs';
 import {
   LONG_LINK,
   MESSAGES,
   STORAGE_KEY,
+  VERSION,
   adoptStyles,
   applyRevisions,
   buildPayload,
@@ -200,6 +203,241 @@ describe('review overlay', () => {
     expect(resolveLang('', 'it-IT')).toBe('it');
     expect(resolveLang('', 'de')).toBe('en');
     expect(resolveLang(undefined, '')).toBe('en');
+  });
+});
+
+describe('telemetry', () => {
+  // A fresh module for each test is a fresh page load: review_started is sent once per load.
+  let init: typeof initReview;
+  let stop: (() => void) | undefined;
+  const PAGE = '<main><h1 id="h">Title</h1><p id="p">First</p></main>';
+  const events = (spy: any): Array<{ e: string; v: string }> => spy.mock.calls
+    .filter(([url]: [string]) => String(url).endsWith('/api/e'))
+    .map(([, init]: [string, RequestInit]) => JSON.parse(String(init.body)));
+  const query = <T extends Element = HTMLElement>(selector: string) =>
+    document.querySelector('[data-review-host]')?.shadowRoot?.querySelector<T>(selector) ?? null;
+  const setup = (options: Record<string, unknown> = {}) => {
+    document.body.innerHTML = PAGE;
+    window.history.replaceState(null, '', '/');
+    stop = init(document, window, options);
+  };
+  const revision = () => ({ id: 'r1', path: '/', pageTitle: 'Title', selector: '#p', section: 'Title', tag: 'p', original: 'First', proposed: 'Changed', comment: '', ts: 1 });
+  const seed = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ reviewer: '', key: '', revisions: [revision()] }));
+
+  afterEach(() => { stop?.(); stop = undefined; });
+
+  beforeEach(async () => {
+    document.body.innerHTML = '';
+    document.head.querySelectorAll('script[data-review-activate], script[data-review-telemetry]').forEach((el) => el.remove());
+    document.documentElement.classList.remove('review-on');
+    sessionStorage.clear(); localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+    vi.resetModules();
+    initReview(document, window)?.(); // the overlay this file's own import started
+    ({ initReview: init } = await import('../src/overlay.js')); // importing starts one too
+    stop = init(document, window);
+  });
+
+  it('VERSION matches package.json', () => {
+    expect(VERSION).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
+  });
+
+  it('sends nothing unless telemetry is set', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup(); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    expect(events(spy)).toEqual([]);
+  });
+
+  it('sends review_started once per load with event and version only', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' });
+    const fab = query<HTMLButtonElement>('[data-review-fab]')!;
+    fab.click(); fab.click(); fab.click();
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://humanfeedback.dev/api/e');
+    expect(init).toMatchObject({ method: 'POST', mode: 'no-cors', keepalive: true, credentials: 'omit', referrerPolicy: 'strict-origin' });
+  });
+
+  it('sends review_started once when initReview runs again on the same page', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    setup({ telemetry: 'on' }); // review mode reopens from the session
+    expect(query('[data-review-main-panel]')).not.toBeNull();
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
+  });
+
+  it('counts the start when a first run without telemetry already reopened review mode', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    sessionStorage.setItem(`${STORAGE_KEY}:on`, '1');
+    setup();
+    setup({ telemetry: 'on' });
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }]);
+  });
+
+  it.each(['off', 'false', 'true', '0', ''])('sends nothing for telemetry "%s"', (telemetry) => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('uses an address as the URL', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: '/custom/e' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    expect(spy.mock.calls[0][0]).toBe('/custom/e');
+  });
+
+  it('reads data-review-telemetry from the script tag', () => {
+    document.body.innerHTML = PAGE;
+    const script = document.createElement('script');
+    script.setAttribute('data-review-telemetry', '/custom/e');
+    document.head.append(script);
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    stop = init(document, window);
+    query<HTMLButtonElement>('[data-review-fab]')!.click();
+    expect(spy.mock.calls[0][0]).toBe('/custom/e');
+  });
+
+  it('does not track an owner-gated overlay before activation', () => {
+    document.body.innerHTML = `${PAGE}<script data-review-activate="owner"></script>`;
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    stop = init(document, window, { telemetry: 'on' });
+    expect(query('[data-review-fab]')).toBeNull();
+    expect(events(spy)).toEqual([]);
+  });
+
+  it('a throwing fetch never surfaces', () => {
+    vi.spyOn(window, 'fetch').mockImplementation(() => { throw new Error('blocked'); });
+    setup({ telemetry: 'on' });
+    expect(() => query<HTMLButtonElement>('[data-review-fab]')!.click()).not.toThrow();
+    expect(query('[data-review-main-panel]')).not.toBeNull();
+  });
+
+  it('a rejected fetch never surfaces', async () => {
+    // Not a spy: a spy marks its promises as handled. Without the catch, Vitest fails on the unhandled rejection.
+    const original = window.fetch;
+    window.fetch = () => Promise.reject(new Error('blocked'));
+    setup({ telemetry: 'on' });
+    query<HTMLButtonElement>('[data-review-fab]')!.click();
+    window.fetch = original;
+    await new Promise((resolve) => { setTimeout(resolve); });
+    expect(query('[data-review-main-panel]')).not.toBeNull();
+  });
+
+  it('respects Global Privacy Control', () => {
+    Object.defineProperty(window.navigator, 'globalPrivacyControl', { value: true, configurable: true });
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    expect(events(spy)).toEqual([]);
+    delete (window.navigator as any).globalPrivacyControl;
+  });
+
+  it('tracks a text change once and does not track a save that removes it', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' });
+    query<HTMLButtonElement>('[data-review-fab]')!.click();
+    (document.querySelector('#p') as HTMLElement).click();
+    document.querySelector('#p')!.textContent = 'Changed';
+    query<HTMLButtonElement>('[data-review-save]')!.click();
+    (document.querySelector('#p') as HTMLElement).click();
+    document.querySelector('#p')!.textContent = 'First';
+    query<HTMLButtonElement>('[data-review-save]')!.click();
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }, { e: 'change_saved', v: VERSION }]);
+  });
+
+  it('tracks a saved page note once', () => {
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    query<HTMLButtonElement>('[data-review-note]')!.click();
+    query<HTMLTextAreaElement>('[data-review-note-input]')!.value = 'Please update';
+    query<HTMLButtonElement>('[data-review-note-save]')!.click();
+    expect(events(spy)).toEqual([{ e: 'review_started', v: VERSION }, { e: 'change_saved', v: VERSION }]);
+  });
+
+  it('tracks a copied prompt once and not when the clipboard is refused', async () => {
+    seed();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    query<HTMLButtonElement>('[data-review-copy-prompt]')!.click();
+    await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'prompt_copied')).toHaveLength(1));
+    writeText.mockRejectedValueOnce(new Error('refused'));
+    query<HTMLButtonElement>('[data-review-copy-prompt]')!.click();
+    await vi.waitFor(() => expect(query('[data-review-copy-fallback]')).not.toBeNull());
+    expect(events(spy).filter((e) => e.e === 'prompt_copied')).toHaveLength(1);
+    delete (navigator as any).clipboard;
+  });
+
+  it('tracks a successful share sheet, copied fragment link, and short link once each', async () => {
+    seed();
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    setup({ telemetry: 'on' });
+    query<HTMLButtonElement>('[data-review-send]')!.click();
+    await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'review_shared')).toHaveLength(1));
+    delete (navigator as any).share;
+    query<HTMLButtonElement>('[data-review-send]')!.click();
+    await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'review_shared')).toHaveLength(2));
+    spy.mockImplementation(async (url: RequestInfo | URL) =>
+      String(url).endsWith('/share') ? new Response(JSON.stringify({ id: 'abcdefghij' }), { status: 201 }) : new Response(null, { status: 204 }));
+    setup({ endpoint: '/send', telemetry: 'on' });
+    query<HTMLButtonElement>('[data-review-fab]')!.click();
+    query<HTMLButtonElement>('[data-review-share]')!.click();
+    await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'review_shared')).toHaveLength(3));
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('?review=abcdefghij'));
+    expect(share).toHaveBeenCalledTimes(1);
+    delete (navigator as any).clipboard;
+  });
+
+  it('does not track an aborted share', async () => {
+    seed();
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    Object.defineProperty(navigator, 'share', { value: vi.fn().mockRejectedValue(new DOMException('cancelled', 'AbortError')), configurable: true });
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-send]')!.click();
+    await vi.waitFor(() => expect((navigator.share as any).mock.calls).toHaveLength(1));
+    expect(events(spy).filter((e) => e.e === 'review_shared')).toEqual([]);
+    delete (navigator as any).share;
+  });
+
+  it('tracks a downloaded review once', () => {
+    seed();
+    const spy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    setup({ telemetry: 'on' }); query<HTMLButtonElement>('[data-review-fab]')!.click();
+    query<HTMLButtonElement>('[data-review-download]')!.click();
+    expect(events(spy).filter((e) => e.e === 'review_downloaded')).toHaveLength(1);
+    click.mockRestore();
+  });
+
+  it('tracks a multi-batch send once after all batches succeed and not a partial send', async () => {
+    const revisions = Array.from({ length: 101 }, (_, i) => ({ ...revision(), id: `r${i}`, proposed: `Changed ${i}` }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ reviewer: '', key: '', revisions }));
+    const spy = vi.spyOn(window, 'fetch').mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/api/e') ? new Response(null, { status: 204 }) : new Response(JSON.stringify({ url: 'https://example.test/issue' }), { status: 201 }));
+    setup({ endpoint: '/send', telemetry: 'on' });
+    query<HTMLButtonElement>('[data-review-send]')!.click();
+    await vi.waitFor(() => expect(events(spy).filter((e) => e.e === 'review_sent')).toHaveLength(1));
+
+    const partial = Array.from({ length: 101 }, (_, i) => ({ ...revision(), id: `p${i}`, proposed: `Partial ${i}` }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ reviewer: '', key: '', revisions: partial }));
+    const requests: string[] = [];
+    spy.mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/api/e')) return new Response(null, { status: 204 });
+      requests.push(String(url));
+      if (requests.length === 1) return new Response(JSON.stringify({ url: 'https://example.test/issue' }), { status: 201 });
+      return new Response('{}', { status: 400 });
+    });
+    // A second init creates a fresh session with one batch already delivered and the next failing.
+    setup({ endpoint: '/send', telemetry: 'on' });
+    query<HTMLButtonElement>('[data-review-send]')!.click();
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).sending?.paused).toBe(true));
+    expect(requests).toHaveLength(2);
+    expect(events(spy).filter((e) => e.e === 'review_sent')).toHaveLength(1);
   });
 });
 
