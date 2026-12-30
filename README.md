@@ -15,7 +15,7 @@ Recorded in Chrome's phone emulation on the example page. The reviewer taps the 
 Add this one line before `</body>` on any page:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.3/src/overlay.js"></script>
 ```
 
 A **Review** button appears at the bottom of the page. No account, no server, no build step.
@@ -23,7 +23,7 @@ A **Review** button appears at the bottom of the page. No account, no server, no
 To try it on any site without installing anything, create a browser bookmark with this as its address, then click the bookmark on the page you want to review:
 
 ```text
-javascript:void(import('https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js'))
+javascript:void(import('https://cdn.jsdelivr.net/npm/humanfeedback@0.3/src/overlay.js'))
 ```
 
 Sites with a strict Content-Security-Policy block it.
@@ -174,7 +174,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 
 ```html
 <script type="module">
-  import { initReview } from 'https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js';
+  import { initReview } from 'https://cdn.jsdelivr.net/npm/humanfeedback@0.3/src/overlay.js';
   initReview(document, window, { lang: 'it' });
 </script>
 ```
@@ -218,7 +218,7 @@ The backend is one `fetch(request, env)` function in `dist/worker/index.js`. `ex
 6. Point the script tag at the Worker:
 
    ```html
-   <script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js"
+   <script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.3/src/overlay.js"
            data-review-endpoint="https://your-worker.your-account.workers.dev"></script>
    ```
 
@@ -285,11 +285,13 @@ It was run on Cloudflare Workers and on Node only.
 - A fragment share link (`#review=...`) holds the review inside the link. Browsers do not send the fragment to any server. Anyone who has the link can read the review, and so can any app you paste it into.
 - A short share link (`?review=<id>`) is stored in your Worker for 90 days. Anyone who has it can read it.
 - A share link can only propose changes to text and image notes. Entries that point at anything else are dropped, text is applied as text and never as markup, and proposed text shows only while review mode is on.
-- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.0`) or copy the file to your own site.
+- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.3.0`) or copy the file to your own site.
 - The key and `ALLOWED_ORIGINS` stop other websites from using your Worker. They do not stop a program that sends its own `Origin` header and has the key.
 - Telemetry is off unless the site owner turns it on (see below).
 
 ## Telemetry
+
+Available from version 0.4, which is not on npm yet.
 
 Off by default. Add `data-review-telemetry="on"` to the script tag to help us see how humanfeedback is used, or set your own address (`https://…` or `/path`) to count events on your own server. Any other value leaves it off.
 
