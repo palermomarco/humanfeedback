@@ -25,6 +25,8 @@ export function contentScript(source = read('..', 'src', 'overlay.js')) {
   overlay = replaceOnce(overlay, /^function findScript\(doc\) \{\n[\s\S]*?^\}\n/m, 'function findScript() { return null; }\n');
   // The launcher forgets the published texts when it closes the overlay.
   overlay = replaceOnce(overlay, /^const originalHtml = /m, 'let originalHtml = ');
+  // In a Firefox content script the page's stream refuses a buffer the script made, but takes one from a Blob.
+  overlay = replaceOnce(overlay, /(?<=new streams\.DecompressionStream\('deflate-raw'\), )bytes(?=, MAX_JSON\))/, 'await new Blob([bytes]).arrayBuffer()');
   if (/\bimport\s*[(/]/.test(overlay)) throw new Error('src/overlay.js loads code with import()');
   replaceOnce(overlay, /\binitReview\s*\(/, ''); // its declaration: nothing else may start the overlay
   const code = `(() => {
