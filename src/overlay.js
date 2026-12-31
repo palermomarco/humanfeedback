@@ -3,7 +3,7 @@
 // (see src/worker), which opens a GitHub issue, or travel in a share link that needs no server.
 
 export const STORAGE_KEY = 'review-overlay';
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 const TELEMETRY_ORIGIN = 'https://humanfeedback.dev';
 export const EDITABLE = 'h1,h2,h3,h4,h5,p,li,dt,dd,summary,blockquote,figcaption,th,td,a,button,label';
 // Elements that take a note instead of a text edit.
@@ -67,7 +67,8 @@ export const MESSAGES = {
     'status.prompt_copied': 'Prompt copied.',
     'status.copy_manual': 'Copy the selected text.',
     'status.link_copied': 'Link copied: ',
-    'status.shared_loaded': '{n} changes loaded from the shared link. The page now shows the proposed text, not the published text.',
+    'status.shared_loaded': 'Changes loaded from the shared link: {n}. The page now shows the proposed text, not the published text.',
+    'status.shared_closed': 'Changes loaded from the shared link: {n}. The review is closed: the page now shows the published text, not the proposed text.',
     'error.send_failed': 'Sending failed.',
     'error.timeout': 'The server took too long to answer. Try again.',
     'error.network': 'No connection to the server. Check your connection and try again.',
@@ -140,7 +141,8 @@ export const MESSAGES = {
     'status.prompt_copied': 'Prompt copiato.',
     'status.copy_manual': 'Copia il testo selezionato.',
     'status.link_copied': 'Link copiato: ',
-    'status.shared_loaded': '{n} modifiche caricate dal link condiviso. La pagina mostra il testo proposto, non quello pubblicato.',
+    'status.shared_loaded': 'Modifiche caricate dal link condiviso: {n}. La pagina mostra il testo proposto, non quello pubblicato.',
+    'status.shared_closed': 'Modifiche caricate dal link condiviso: {n}. La revisione è chiusa: la pagina mostra il testo pubblicato, non quello proposto.',
     'error.send_failed': 'Invio non riuscito.',
     'error.timeout': 'Il server ha impiegato troppo a rispondere. Riprova.',
     'error.network': 'Nessuna connessione al server. Controlla la connessione e riprova.',
@@ -925,8 +927,16 @@ const ENTER_SAVES = /^(H[1-5]|BUTTON|A|SUMMARY|LABEL|TH|DT|DD)$/;
 const mainPanel = (ctx) => ctx.root.querySelector('[data-review-main-panel]');
 
 function setStatus(ctx, text) {
+  ctx.sharedCount = 0; // any other message replaces the shared-link one for good
   ctx.status.textContent = text;
   return ctx.status;
+}
+
+// The shared-link message says which text the page shows, so it follows the review as it closes and reopens.
+function setSharedStatus(ctx, n) {
+  const text = ctx.cfg.tr(ctx.isOn() ? 'status.shared_loaded' : 'status.shared_closed', { n });
+  if (ctx.status.textContent !== text) setStatus(ctx, text); // unchanged text must not be announced again
+  ctx.sharedCount = n;
 }
 
 // The one attribute CSS keys on while an element is edited: "dock" (phone sheet), "near" (beside
@@ -1667,9 +1677,8 @@ function mergeLoaded(ctx, data) {
   if (!merged) throw Object.assign(new Error('Nothing valid'), { code: 'invalid_payload' });
   if (ctx.disposed) return;
   ctx.persist();
-  // The status says the page shows proposed text, so review mode must be on.
   if (ctx.isOn()) { ctx.apply(); ctx.refresh(); } else ctx.setOn(true);
-  setStatus(ctx, ctx.cfg.tr('status.shared_loaded', { n: merged }));
+  setSharedStatus(ctx, merged);
 }
 
 // Fetch a shared review and merge it. Any failure leaves the stored state untouched and says why.
@@ -1851,6 +1860,7 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
     if (cfg.endpoint) sendButton.textContent = cfg.tr(halfSent ? 'bar.resume' : 'bar.send');
     sendButton.hidden = n === 0;
     bar.toggleAttribute('data-review-pending', n > 0);
+    if (ctx.sharedCount) { if (n) setSharedStatus(ctx, ctx.sharedCount); else setStatus(ctx, ''); }
     ctx.signature = pageSignature(ctx);
     renderList(ctx);
     renderMarkers(ctx);
