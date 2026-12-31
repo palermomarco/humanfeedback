@@ -12,7 +12,7 @@ node extension/build.mjs firefox
 
 The build used Node.js 26.15.0 and Zip 3.0 on macOS 14.4.1, Apple silicon. The same command is intended for the reviewer's Ubuntu environment. It needs no package install, network, keys or environment variables.
 
-The installable archive is `extension/dist/humanfeedback-firefox-0.1.0.zip`. Compare its unpacked files with `extension/dist/firefox/`. ZIP timestamps and file order can vary. The build combines the base and Firefox manifests, copies the locales, PNGs, background script and license, and generates `content.js` from `src/overlay.js` and `extension/src/launcher.js`. It removes module exports and automatic startup, disables page configuration lookup, and wraps the result in a function. The build also makes the original-markup cache replaceable so the extension can reset it on close, and passes compressed share data to the decompression stream through a `Blob`, because Firefox refuses a buffer made by the content script. There is no minification.
+The installable archive is `extension/dist/humanfeedback-firefox-0.1.0.zip`. Compare its unpacked files with `extension/dist/firefox/`. ZIP timestamps and file order can vary. The build combines the base and Firefox manifests, copies the locales, PNGs, background script and license, and generates `content.js` from `src/overlay.js` and `extension/src/launcher.js`. It removes module exports and automatic startup, disables page configuration and URL key lookup, gives extension edits a separate marker and wraps the result in a function. The build also makes the original-markup cache replaceable so the extension can reset it on close, and passes compressed share data to the decompression stream through a `Blob`, because Firefox refuses a buffer made by the content script. There is no minification.
 
 **Upload the source separately.** Mozilla [requires sources and build instructions](https://extensionworkshop.com/documentation/publish/source-code-submission/) for custom preprocessing and combining files. To create a clean source ZIP from the same commit, run this from the checkout root.
 
@@ -41,20 +41,26 @@ node extension/firefox/check.mjs "/path/to/Firefox.app/Contents/MacOS/firefox"
 
 Pass a trusted executable, for example `/usr/bin/firefox` on Linux. The check builds the extension, serves the fixtures on loopback and launches headless Firefox with a new temporary profile. It enables Marionette system access only for that child process to operate the pinned action, inspect Firefox's clipboard and observe HTTP channels. Review clicks, typing and paste use WebDriver input actions. To test denied clipboard access, the check also clicks without a user gesture after transient activation expires. The test removes its profile and downloads on exit and returns a nonzero status on failure.
 
-**Pending verification.** Repeat the browser checks on Firefox **162.0.2** and **153.9.0 ESR** before submission. The current build and revised test have not run in Firefox. New assertions cover HTTP requests from installation onward (including content script requests and bounds on image and favicon requests), all three changes after reopening, a fresh badge and localized refusal on each restricted page, clipboard denial with unrelated text on the clipboard, original text and new files in the download directory, the late arrival of the site's overlay with and without a saved edit, and the absence of the Chrome storage API in a Firefox extension document.
+### Results at `8dc1773`
 
-### Previous results at `4be1b5f`
+All nine checks from the repository's `extension/README.md` passed automatically in Firefox **162.0.2** and **153.9.0 ESR** on macOS 14.4.1 (Apple silicon). Both English desktop builds ran from Mozilla disk images verified against the published SHA-256 sums. The unsigned extension was version 0.1.0, built from humanfeedback 0.5.0. The fixtures use English. The preceding run at `47e4fe8` (shared base `c08dadd`) also passed all nine checks in both versions. The current run uses shared base `6e5b455`.
 
-The previous version of all nine checks from the repository's `extension/README.md` passed on Firefox **162.0.2** and **153.9.0 ESR** on macOS, with English browser builds and the six-locale extension built from humanfeedback 0.4.1.
+- On `/plain` and `/strict` the document and shadow root used constructable stylesheets. The check verified the dock position, edit outline, Trusted Types enforcement on `/strict`, plain-text paste, an image comment and a page note.
+- The prompt reached the clipboard. After user activation expired, a scripted click showed the same prompt fully selected and left unrelated clipboard text intact. Each explicit download produced a single JSON file with all three changes, including the original heading.
+- Firefox copied a compressed `#review=z` link. With site storage cleared, a new tab showed the published page until activation, then all three changes. The test also checked reapplication after a DOM update, marker changes on same-document navigation and recovery of all changes after closing and reopening with the toolbar.
+- The toolbar toggled the existing overlay on `/own`. When the site's overlay arrived late, only that overlay remained open. With no changes there was no download. With a saved edit the extension downloaded one JSON backup, including when its review was closed and the site opened its own review via `review-overlay:on`. When both had saved edits to the same heading, the site showed its own edit with its own marker and the extension marker was gone. Closing it restored the published heading.
+- On `/blocked` the blocked script's endpoint and telemetry settings had no effect. The `humanfeedback-extension-key` query parameter stayed in the address bar and was absent from the copied link. After moving the host into a replacement body, removing it stopped the review and removed the document stylesheet. On each of `about:config`, `about:support`, `about:preferences` and `about:addons`, a clear badge became `!` with a localized explanation. The extension document exposed no storage API for Chrome's consent flow.
+- From before installation, the HTTP observer checked requests attributed to the extension (including content scripts) or the test origin. The fixture server counted page and module requests and checked bounds for image and favicon requests. This excludes unrelated browser traffic.
 
-- Both `/plain` and `/strict` used constructable stylesheets in the document and shadow root. The test checks the dock position and edit outline, Trusted Types enforcement on `/strict`, plain-text paste, image and page notes, prompt clipboard contents and downloaded JSON. A separate diagnostic build on 162.0.2 forced the two `<style>` fallbacks on `/strict`. Both applied.
-- Firefox produced a compressed `#review=z` link. The test clears site storage, opens a new tab and checks all three changes load after activation. It also checks reapplication after a DOM update and marker changes on same-document navigation.
-- The toolbar toggled the page's original overlay on `/own`. On `/blocked`, the blocked script's endpoint and telemetry settings had no effect. The badge and explanation appeared on `about:config`, `about:support`, `about:preferences` and `about:addons`. A successful injection on `/plain` showed no error badge.
-- The previous HTTP observer started after installation and before the first toolbar click. It checked requests attributed to the extension and the test site alongside the fixture server log. This does not inspect unrelated Firefox traffic or constitute a packet capture.
+### Diagnostic runs
 
-A separate compatibility test used the shared `encodeShare` function in Chrome 159.0.8154.113 to create a compressed fragment. Firefox 162.0.2 loaded the proposed heading on `/strict` in a fresh tab with empty storage. This tested the link format without installing the Chrome extension.
+Three deliberately broken copies failed as expected on both versions. Omitting the backup when the extension review was closed left the new JSON file missing. A content script calling `window.open` into a named frame on another loopback host reached a separate server and the observer flagged the request as extension traffic. Passing bytes directly to `DecompressionStream` without the build's `Blob` conversion prevented the three changes from loading in a fresh tab.
 
-The desktop test exercised the clipboard path. Native share sheets, clipboard denial, signed installation, Windows, Linux, Android and the exact 153.0 build were not tested.
+A separate check on both versions changed the heading markup while the review was closed with its own button. Reopening and closing restored the new markup. Removing the host or replacing the body stopped the review and removed its document stylesheet.
+
+Earlier diagnostics at `4be1b5f` on Firefox 162.0.2 forced both `<style>` fallbacks on `/strict` successfully. Another test loaded a compressed fragment made by the shared `encodeShare` function in Chrome 159.0.8154.113. It used a fresh Firefox tab with empty storage and tested the link format without installing the Chrome extension.
+
+Native share sheets, signed installation, non-English browser builds, Windows, Linux, Android and the exact 153.0 build were not tested.
 
 ## Firefox choices
 
@@ -63,7 +69,7 @@ The desktop test exercised the clipboard path. Native share sheets, clipboard de
 - Firefox MV3 runs [background scripts as an event page](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). The shared script injects only after the user clicks. Omit [gecko_android](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings) for desktop distribution. Keep the two permissions `activeTab` and `scripting`.
 - The [built-in consent declaration](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) is `required: ["none"]` with no optional collection. The extension stores changes and any reviewer name in site storage. Exports include the name if entered.
 
-## Validation at `4be1b5f`
+## Validation at `8dc1773`
 
 ```sh
 npx --yes web-ext@10.10.0 lint --source-dir extension/dist/firefox

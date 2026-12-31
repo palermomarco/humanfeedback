@@ -178,6 +178,7 @@ try {
     await waitForText(proposed);
     await click('save');
     await waitFor('!title.isContentEditable && getComputedStyle(title).outlineStyle === "solid"');
+    assert(await ui('return title.hasAttribute("data-review-extension-edited") && !title.hasAttribute("data-review-edited")'));
     await waitForText(proposed);
   }
 
@@ -292,8 +293,10 @@ try {
   }
   // Distinct module URLs keep the HTTP counts independent of the browser cache.
   const lateModules = [];
-  for (const saved of [false, true]) {
-    const moduleUrl = saved ? '/overlay.js?saved' : '/overlay.js?empty';
+  const siteTitle = 'Bread from the site';
+  for (const scenario of ['empty', 'saved', 'closed', 'conflict']) {
+    const saved = scenario !== 'empty';
+    const moduleUrl = '/overlay.js?' + scenario;
     lateModules.push(moduleUrl);
     await js('localStorage.clear(); sessionStorage.clear()');
     await visit(site.origin + '/plain');
@@ -302,6 +305,18 @@ try {
     await waitFor('on && find("fab")?.getAttribute("aria-expanded") === "true"');
     if (saved) await editTitle();
     assert.equal(await ui('return root.querySelectorAll("[data-review-item]").length'), saved ? 1 : 0);
+    if (scenario === 'closed') {
+      await click('fab');
+      await waitFor('!on && find("fab")?.getAttribute("aria-expanded") === "false"');
+      await waitForText(published);
+    }
+    if (scenario === 'conflict') {
+      const theirs = { id: 'a', path: '/plain', selector: '#title', original: published, proposed: siteTitle, comment: '' };
+      await js('localStorage.setItem("review-overlay", arguments[0])', JSON.stringify({ revisions: [theirs] }));
+    }
+    if (scenario === 'closed' || scenario === 'conflict') {
+      await js('sessionStorage.setItem("review-overlay:on", "1")');
+    }
     const before = files();
     await js(`
       document.querySelector('[data-review-host]').id = 'extension-host';
@@ -313,24 +328,42 @@ try {
     await waitFor(`!document.getElementById('extension-host') &&
       document.querySelectorAll('[data-review-host]').length === 1 &&
       on && find('fab')?.getAttribute('aria-expanded') === 'true'`);
-    await waitForText(published);
+    await waitForText(scenario === 'conflict' ? siteTitle : published);
     if (saved) await checkDownload(before, '/plain', [titleChange]);
     else assert.deepEqual(files(), before);
-    assert(await ui('return on && find("fab")?.getAttribute("aria-expanded") === "true" && !find("item")'),
-      'The page should have an open, independent review');
+    assert(await ui('return on && find("fab")?.getAttribute("aria-expanded") === "true"'));
+    assert.equal(await ui('return root.querySelectorAll("[data-review-item]").length'), scenario === 'conflict' ? 1 : 0);
+    if (scenario === 'conflict') {
+      assert(await ui('return title.hasAttribute("data-review-edited") && !title.hasAttribute("data-review-extension-edited")'));
+      await click('fab');
+      await waitFor('!on');
+      await waitForText(published);
+    }
   }
   await js('localStorage.clear(); sessionStorage.clear()');
   console.log('6 OK');
 
   await visit(site.origin + '/blocked');
+  await js('history.replaceState(null, "", "?humanfeedback-extension-key=fixture")');
   await toggle();
   await waitFor('root && on');
+  assert.equal(await js('return location.search'), '?humanfeedback-extension-key=fixture');
   await click('note');
   await type(pageNote);
   await click('note-save');
   await click('share');
   await waitForCopy();
+  assert((await clipboard()).startsWith(site.origin + '/blocked#review=z'));
   assert(!site.requests.some(path => ['/telemetry', '/endpoint'].includes(path)));
+  // Keep the host alive across a body replacement, then drop it from the new body.
+  await js(`
+    const body = document.createElement('body');
+    body.append(document.querySelector('[data-review-host]'));
+    document.body.replaceWith(body);
+  `);
+  assert(await ui('return on && !!root'));
+  await js('document.querySelector("[data-review-host]").remove()');
+  await waitFor('!on && !root && !document.adoptedStyleSheets.length');
   console.log('7 OK');
 
   for (const page of ['about:config', 'about:support', 'about:preferences', 'about:addons']) {
@@ -353,15 +386,15 @@ try {
     return [api?.runtime?.id, typeof api?.storage];
   `), [addon, 'undefined'], 'Firefox should have no storage API for the Chrome consent flow');
   // Also catch a delayed or duplicate hand-over download, including a partial file.
-  assert.equal(files().length, 3, 'Expected two explicit downloads and one automatic backup');
+  assert.equal(files().length, 5, 'Expected two explicit downloads and three automatic backups');
   const requests = await chrome('return window.reviewRequests');
   assert(requests.some(r => r.url === site.origin + '/plain'), 'Network observer missed test navigation');
   const allowed = ['/plain', '/strict', '/own', '/blocked', '/pixel.svg', '/overlay.js', '/favicon.ico', ...lateModules];
   assert.deepEqual(requests.filter(r => r.byAddon || !allowed.some(path => site.origin + path === r.url)), []);
   assert.deepEqual(site.requests.filter(path => !allowed.includes(path)), []);
-  const pages = { '/plain': 4, '/strict': 2, '/own': 1, '/blocked': 1 };
+  const pages = { '/plain': 6, '/strict': 2, '/own': 1, '/blocked': 1 };
   const hits = path => site.requests.filter(request => request === path).length;
-  for (const [page, count] of Object.entries({ ...pages, '/overlay.js': 3 })) {
+  for (const [page, count] of Object.entries({ ...pages, '/overlay.js': 5 })) {
     assert.equal(hits(page), count, page);
   }
   // Each document has one image. Firefox may reuse it or skip the implicit favicon.
