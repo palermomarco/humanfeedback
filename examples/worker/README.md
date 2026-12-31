@@ -15,7 +15,7 @@ site-specific values live in `wrangler.jsonc`.
   - `GITHUB_REPO` (var) and `GITHUB_TOKEN` (secret), always as a pair. The token is a
     fine-grained personal access token limited to that repo with **Issues: Read and write**.
   - `WEBHOOK_URL` (secret): an `https` URL that receives the review as JSON.
-- Optional: `SITE_URL`, `ISSUE_LABEL`, `ISSUE_LANG` (`en` or `it`) and the `REVIEWS` KV binding.
+- Optional: `SITE_URL`, `ISSUE_LABEL`, `ISSUE_LANG` (`en`, `it`, `es`, `fr`, `de` or `pt`) and the `REVIEWS` KV binding.
 
 ## Deploy
 
