@@ -1,0 +1,6 @@
+{
+  "name": { "message": "humanfeedback" },
+  "description": { "message": "Click text or images on any page, propose changes, and copy them as a prompt for your AI agent, a file or a link." },
+  "action": { "message": "Review this page" },
+  "cannotRun": { "message": "humanfeedback cannot run on this page" }
+}
