@@ -1,6 +1,6 @@
 // Issue text per language. Flat dot-prefixed keys; `{name}` placeholders.
 
-export type IssueLang = 'en' | 'it' | 'es' | 'fr' | 'de' | 'pt';
+export type IssueLang = 'en' | 'it' | 'es' | 'fr' | 'de' | 'pt' | 'ja' | 'ko' | 'ar';
 
 export const ISSUE_MESSAGES: Record<IssueLang, Record<string, string>> = {
   en: {
@@ -104,6 +104,57 @@ export const ISSUE_MESSAGES: Record<IssueLang, Record<string, string>> = {
     'issue.page_note': 'Nota sobre a página',
     'issue.raw': 'Dados brutos (JSON)',
     'issue.part': ' — parte {part} de {total}',
+  },
+  ja: {
+    'issue.title': 'テキストのレビュー — {reviewer} — {date} ({count})',
+    'issue.count.one': '変更{n}件',
+    'issue.count.other': '変更{n}件',
+    'issue.intro': 'プレビューのオーバーレイから**{reviewer}**が送信したテキストのレビューです。',
+    'issue.page': 'ページ: {url}',
+    'issue.node': '- ノード: {selector} ({tag})',
+    'issue.note_node': '- 要素へのメモ: {selector} ({tag})',
+    'issue.element_note': '要素へのメモ',
+    'issue.tag_none': 'なし',
+    'issue.original': '**元のテキスト**',
+    'issue.proposed': '**変更案**',
+    'issue.comment': '**コメント**',
+    'issue.page_note': 'ページへのメモ',
+    'issue.raw': '生データ (JSON)',
+    'issue.part': ' — パート {part}/{total}',
+  },
+  ko: {
+    'issue.title': '텍스트 검토 — {reviewer} — {date} ({count})',
+    'issue.count.one': '변경 {n}개',
+    'issue.count.other': '변경 {n}개',
+    'issue.intro': '미리보기 오버레이에서 보낸 텍스트 검토입니다. 보낸 사람: **{reviewer}**',
+    'issue.page': '페이지: {url}',
+    'issue.node': '- 노드: {selector} ({tag})',
+    'issue.note_node': '- 요소 메모: {selector} ({tag})',
+    'issue.element_note': '요소 메모',
+    'issue.tag_none': '없음',
+    'issue.original': '**원래 텍스트**',
+    'issue.proposed': '**제안**',
+    'issue.comment': '**의견**',
+    'issue.page_note': '페이지 메모',
+    'issue.raw': '원시 데이터 (JSON)',
+    'issue.part': ' — 파트 {part}/{total}',
+  },
+  ar: {
+    'issue.title': 'مراجعة النصوص — {reviewer} — {date} ({count})',
+    'issue.count.one': 'عدد التعديلات: {n}',
+    'issue.count.other': 'عدد التعديلات: {n}',
+    'issue.intro': 'مراجعة نصوص أرسلها **{reviewer}** من طبقة المعاينة.',
+    'issue.page': 'الصفحة: {url}',
+    'issue.node': '- العقدة: {selector} ({tag})',
+    'issue.note_node': '- ملاحظة على العنصر: {selector} ({tag})',
+    'issue.element_note': 'ملاحظة على العنصر',
+    'issue.tag_none': 'غير متاح',
+    'issue.original': '**النص الأصلي**',
+    'issue.proposed': '**النص المقترح**',
+    'issue.comment': '**التعليق**',
+    'issue.page_note': 'ملاحظة على الصفحة',
+    'issue.raw': 'البيانات الأولية (JSON)',
+    'issue.part': ' — الجزء {part} من {total}',
   },
 };
 

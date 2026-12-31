@@ -172,7 +172,8 @@ function formatDate(now: Date, lang: IssueLang): string {
   const dd = String(now.getUTCDate()).padStart(2, '0');
   const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
   const yyyy = now.getUTCFullYear();
-  if (lang === 'en') return `${yyyy}-${mm}-${dd}`;
+  if (lang === 'en' || lang === 'ko') return `${yyyy}-${mm}-${dd}`;
+  if (lang === 'ja') return `${yyyy}/${mm}/${dd}`;
   return lang === 'de' ? `${dd}.${mm}.${yyyy}` : `${dd}/${mm}/${yyyy}`;
 }
 

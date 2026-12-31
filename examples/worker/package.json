@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "humanfeedback": "^0.5.0"
+    "humanfeedback": "^0.6.0"
   },
   "devDependencies": {
     "wrangler": "4.165.0"
