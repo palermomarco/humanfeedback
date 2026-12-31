@@ -4,6 +4,8 @@
 
 **Your client taps text or images on your site and proposes a change. You get it as a prompt for your AI agent, a share link, a GitHub issue or a webhook call.**
 
+humanfeedback is an open-source website feedback tool: one script tag, no account, no server. The overlay speaks English, Italian, Spanish, French, German and Brazilian Portuguese.
+
 Website: [humanfeedback.dev](https://humanfeedback.dev)
 
 ![Phone recording of a review](https://raw.githubusercontent.com/palermomarco/humanfeedback/main/docs/demo.gif)
