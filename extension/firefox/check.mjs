@@ -145,6 +145,9 @@ try {
     return data.value.QueryInterface(Ci.nsISupportsString).data;
   `);
 
+  const needs = 'To see the changes, the other person needs the humanfeedback extension.';
+  const waitForCopy = () => until('Copy share link status', () =>
+    ui('return find("status").textContent.startsWith(arguments[0])', needs + ' Link copied: '));
   const published = 'Fresh bread, baked evry morning';
   const proposed = 'Fresh bread, baked every morning';
   const imageNote = 'Show the whole loaf';
@@ -211,13 +214,14 @@ try {
     console.log('3 OK', path);
 
     await click('share');
-    await waitFor('find("status").textContent.includes("Link copied")');
+    await waitForCopy();
     const link = await clipboard();
     assert(link.startsWith(site.origin + path + '#review=z'), 'Expected compressed link');
     assert.equal(await ui('return find("status").querySelector("a").href'), link);
     if (await js('return typeof navigator.share === "undefined"')) {
       await click('send');
-      await waitFor('find("status").textContent.includes("Download file")');
+      await until('Share review status', () =>
+        ui('return find("status").textContent === arguments[0]', 'Link copied. Paste it to your developer. ' + needs));
       assert.equal(await clipboard(), link);
     }
 
@@ -237,7 +241,7 @@ try {
     assert(await ui('return !root && !on && !localStorage.length'));
     await waitForText(published);
     await toggle();
-    await waitFor('find("status")?.textContent.includes("3 changes loaded")');
+    await waitFor('root?.querySelectorAll("[data-review-item]").length === 3');
     await waitForText(proposed);
     await js('document.getElementById("title").textContent = arguments[0]', published);
     await waitForText(proposed); // MutationObserver
@@ -267,7 +271,7 @@ try {
   await type(pageNote);
   await click('note-save');
   await click('share');
-  await waitFor('find("status").textContent.includes("Link copied")');
+  await waitForCopy();
   assert(!site.requests.some(path => ['/telemetry', '/endpoint'].includes(path)));
   console.log('7 OK');
 
