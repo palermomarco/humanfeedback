@@ -65,7 +65,7 @@ When you save a change or load a review from a link, the extension saves the pag
 
 The prompt, the link and the file contain your name if you entered it. A share link contains the page's full address and the whole review: anyone who has the link can read it.
 
-If the site's own humanfeedback opens while you are reviewing, the extension closes and first saves your changes as a file in your downloads folder. It does not send them to the site.
+If the site's own humanfeedback starts while the extension is on the page, even with its review closed, the extension closes and first saves your changes as a file in your downloads folder. It does not send them to the site.
 
 Closing a review or undoing a change puts the page's own markup back. If it holds an image or a frame, Safari may load it again from the address the page gives.
 
@@ -127,7 +127,7 @@ Quando salvi una modifica o carichi una revisione da un link, l'estensione salva
 
 Il prompt, il link e il file contengono il tuo nome, se l'hai scritto. Un link di condivisione contiene l'indirizzo completo della pagina e tutta la revisione: chiunque abbia il link può leggerla.
 
-Se il humanfeedback del sito si apre mentre stai rivedendo, l'estensione si chiude e prima salva le tue modifiche in un file nella cartella dei download. Non le invia al sito.
+Se il humanfeedback del sito si avvia mentre l'estensione è sulla pagina, anche con la revisione chiusa, l'estensione si chiude e prima salva le tue modifiche in un file nella cartella dei download. Non le invia al sito.
 
 Quando chiudi una revisione o annulli una modifica, torna il codice originale della pagina. Se contiene un'immagine o un riquadro, Safari può caricarli di nuovo dall'indirizzo indicato dalla pagina.
 
@@ -197,7 +197,7 @@ How to test:
 
 No account is needed. The extension uses the activeTab and scripting permissions and asks for access to no website. It makes no network request of its own and loads no remote code. Closing a review or undoing a change puts the page's own markup back, and Safari may then load an image or a frame of the page again.
 
-Saved changes, and the reviewer's name if entered, stay in the storage of the reviewed site; loading a review from a link saves data there too. "Clear all" leaves the name in place. The prompt, the link and the file contain the name if it was entered. A share link contains the page's full address and the whole review, so anyone who has it can read it. If the site's own humanfeedback opens during a review, the extension first saves the changes as a file in the downloads folder.
+Saved changes, and the reviewer's name if entered, stay in the storage of the reviewed site; loading a review from a link saves data there too. "Clear all" leaves the name in place. The prompt, the link and the file contain the name if it was entered. A share link contains the page's full address and the whole review, so anyone who has it can read it. If the site's own humanfeedback starts while the extension is on the page, even with its review closed, the extension first saves the changes as a file in the downloads folder.
 
 The app has the network client entitlement because its window is a WKWebView, which stays blank in the sandbox without it. It loads one local file and opens no connection.
 ```
