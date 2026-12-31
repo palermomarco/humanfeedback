@@ -20,8 +20,9 @@ mkdirSync(downloads);
 const files = () => readdirSync(downloads).sort();
 const chrome = spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   `--user-data-dir=${profile}`, '--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
+  // Without --disable-background-networking, a new profile downloads the extensions installed for every user and leaves them in the temporary folder.
   // Exercise Share review's clipboard path without opening an OS share sheet.
-  '--disable-blink-features=WebShare', '--no-first-run', '--no-default-browser-check', '--window-size=1280,800', 'about:blank',
+  '--disable-blink-features=WebShare', '--no-first-run', '--disable-background-networking', '--no-default-browser-check', '--window-size=1280,800', 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 const exited = once(chrome, 'close');
 
