@@ -178,6 +178,7 @@ try {
     await waitForText(proposed);
     await click('save');
     await waitFor('!title.isContentEditable && getComputedStyle(title).outlineStyle === "solid"');
+    assert(await ui('return title.hasAttribute("data-review-extension-edited") && !title.hasAttribute("data-review-edited")'));
     await waitForText(proposed);
   }
 
@@ -333,6 +334,7 @@ try {
     assert(await ui('return on && find("fab")?.getAttribute("aria-expanded") === "true"'));
     assert.equal(await ui('return root.querySelectorAll("[data-review-item]").length'), scenario === 'conflict' ? 1 : 0);
     if (scenario === 'conflict') {
+      assert(await ui('return title.hasAttribute("data-review-edited") && !title.hasAttribute("data-review-extension-edited")'));
       await click('fab');
       await waitFor('!on');
       await waitForText(published);
@@ -342,13 +344,16 @@ try {
   console.log('6 OK');
 
   await visit(site.origin + '/blocked');
+  await js('history.replaceState(null, "", "?humanfeedback-extension-key=fixture")');
   await toggle();
   await waitFor('root && on');
+  assert.equal(await js('return location.search'), '?humanfeedback-extension-key=fixture');
   await click('note');
   await type(pageNote);
   await click('note-save');
   await click('share');
   await waitForCopy();
+  assert((await clipboard()).startsWith(site.origin + '/blocked#review=z'));
   assert(!site.requests.some(path => ['/telemetry', '/endpoint'].includes(path)));
   // Keep the host alive across a body replacement, then drop it from the new body.
   await js(`
