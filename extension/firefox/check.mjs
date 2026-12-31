@@ -292,8 +292,9 @@ try {
   }
   // Distinct module URLs keep the HTTP counts independent of the browser cache.
   const lateModules = [];
-  for (const saved of [false, true]) {
-    const moduleUrl = saved ? '/overlay.js?saved' : '/overlay.js?empty';
+  for (const scenario of ['empty', 'saved', 'closed']) {
+    const saved = scenario !== 'empty';
+    const moduleUrl = '/overlay.js?' + scenario;
     lateModules.push(moduleUrl);
     await js('localStorage.clear(); sessionStorage.clear()');
     await visit(site.origin + '/plain');
@@ -302,6 +303,12 @@ try {
     await waitFor('on && find("fab")?.getAttribute("aria-expanded") === "true"');
     if (saved) await editTitle();
     assert.equal(await ui('return root.querySelectorAll("[data-review-item]").length'), saved ? 1 : 0);
+    if (scenario === 'closed') {
+      await click('fab');
+      await waitFor('!on && find("fab")?.getAttribute("aria-expanded") === "false"');
+      await waitForText(published);
+      await js('sessionStorage.setItem("review-overlay:on", "1")');
+    }
     const before = files();
     await js(`
       document.querySelector('[data-review-host]').id = 'extension-host';
@@ -353,15 +360,15 @@ try {
     return [api?.runtime?.id, typeof api?.storage];
   `), [addon, 'undefined'], 'Firefox should have no storage API for the Chrome consent flow');
   // Also catch a delayed or duplicate hand-over download, including a partial file.
-  assert.equal(files().length, 3, 'Expected two explicit downloads and one automatic backup');
+  assert.equal(files().length, 4, 'Expected two explicit downloads and two automatic backups');
   const requests = await chrome('return window.reviewRequests');
   assert(requests.some(r => r.url === site.origin + '/plain'), 'Network observer missed test navigation');
   const allowed = ['/plain', '/strict', '/own', '/blocked', '/pixel.svg', '/overlay.js', '/favicon.ico', ...lateModules];
   assert.deepEqual(requests.filter(r => r.byAddon || !allowed.some(path => site.origin + path === r.url)), []);
   assert.deepEqual(site.requests.filter(path => !allowed.includes(path)), []);
-  const pages = { '/plain': 4, '/strict': 2, '/own': 1, '/blocked': 1 };
+  const pages = { '/plain': 5, '/strict': 2, '/own': 1, '/blocked': 1 };
   const hits = path => site.requests.filter(request => request === path).length;
-  for (const [page, count] of Object.entries({ ...pages, '/overlay.js': 3 })) {
+  for (const [page, count] of Object.entries({ ...pages, '/overlay.js': 4 })) {
     assert.equal(hits(page), count, page);
   }
   // Each document has one image. Firefox may reuse it or skip the implicit favicon.
