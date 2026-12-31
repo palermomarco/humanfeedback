@@ -11,7 +11,7 @@ import {
   validatePayload,
 } from './issue.js';
 import type { Issue, Payload } from './issue.js';
-import type { IssueLang } from './messages.js';
+import { ISSUE_MESSAGES, type IssueLang } from './messages.js';
 
 export interface Env {
   GITHUB_TOKEN?: string;
@@ -192,7 +192,7 @@ export default {
       return json({ id }, 201, origin);
     }
 
-    const lang: IssueLang = env.ISSUE_LANG === 'it' ? 'it' : 'en';
+    const lang = (Object.hasOwn(ISSUE_MESSAGES, env.ISSUE_LANG ?? '') ? env.ISSUE_LANG : 'en') as IssueLang;
     const issues = buildIssues(body, new Date(), { lang, siteUrl: env.SITE_URL || origin! });
 
     // Parts go one at a time. A failure stops there: earlier parts are delivered (and, with the REVIEWS

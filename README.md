@@ -4,6 +4,8 @@
 
 **Your client taps text or images on your site and proposes a change. You get it as a prompt for your AI agent, a share link, a GitHub issue or a webhook call.**
 
+humanfeedback is an open-source website feedback tool: one script tag, no account, no server. The overlay speaks English, Italian, Spanish, French, German and Brazilian Portuguese.
+
 Website: [humanfeedback.dev](https://humanfeedback.dev)
 
 ![Phone recording of a review](https://raw.githubusercontent.com/palermomarco/humanfeedback/main/docs/demo.gif)
@@ -15,7 +17,7 @@ Recorded in Chrome's phone emulation on the example page. The reviewer taps the 
 Add this one line before `</body>` on any page:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.5/src/overlay.js"></script>
 ```
 
 A **Review** button appears at the bottom of the page. No account, no server, no build step.
@@ -23,7 +25,7 @@ A **Review** button appears at the bottom of the page. No account, no server, no
 To try it on any site without installing anything, create a browser bookmark with this as its address, then click the bookmark on the page you want to review:
 
 ```text
-javascript:void(import('https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js'))
+javascript:void(import('https://cdn.jsdelivr.net/npm/humanfeedback@0.5/src/overlay.js'))
 ```
 
 Sites with a strict Content-Security-Policy block it.
@@ -174,7 +176,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 
 ```html
 <script type="module">
-  import { initReview } from 'https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js';
+  import { initReview } from 'https://cdn.jsdelivr.net/npm/humanfeedback@0.5/src/overlay.js';
   initReview(document, window, { lang: 'it' });
 </script>
 ```
@@ -193,7 +195,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 
 `--review-accent` (`#b3261e`), `--review-accent-ink` (`#ffffff`), `--review-ink` (`#1a1a1a`), `--review-line` (`#d0d0d0`), `--review-bg` (`#ffffff`), `--review-surface` (`#ffffff`), `--review-radius` (`4px`), `--review-font` (`system-ui, sans-serif`).
 
-**Languages.** English and Italian are built in. The overlay picks `lang`, then the base language of `<html lang>`, then English. For another language, pass `messages` with the keys you want to change. All keys are in `MESSAGES.en`, exported from `src/overlay.js`. Missing keys fall back to English.
+**Languages.** English, Italian, Spanish, French, German and Brazilian Portuguese are built in. The overlay picks `lang`, then the base language of `<html lang>`, then English. For another language, pass `messages` with the keys you want to change. All keys are in `MESSAGES.en`, exported from `src/overlay.js`. Missing keys fall back to English.
 
 ```js
 initReview(document, window, { messages: { 'fab.label': 'Relecture', 'panel.title': 'Relecture des textes' } });
@@ -218,7 +220,7 @@ The backend is one `fetch(request, env)` function in `dist/worker/index.js`. `ex
 6. Point the script tag at the Worker:
 
    ```html
-   <script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.4/src/overlay.js"
+   <script type="module" src="https://cdn.jsdelivr.net/npm/humanfeedback@0.5/src/overlay.js"
            data-review-endpoint="https://your-worker.your-account.workers.dev"></script>
    ```
 
@@ -234,7 +236,7 @@ The backend is one `fetch(request, env)` function in `dist/worker/index.js`. `ex
 | `WEBHOOK_URL` | or this (secret) | An `https` URL. Use it with the GitHub pair or alone. Sending needs at least one destination |
 | `SITE_URL` | optional | Base for the page link in the issue. Default: the page's own origin |
 | `ISSUE_LABEL` | optional | Label for the issue. Default `content-review` |
-| `ISSUE_LANG` | optional | `en` or `it`. Default `en` |
+| `ISSUE_LANG` | optional | `en`, `it`, `es`, `fr`, `de` or `pt`. Default `en` |
 | `REVIEWS` | optional | A Workers KV namespace for short share links. Without it `POST /share` and `GET /r/<id>` answer 501 and the overlay falls back to the self-contained link. Links last 90 days. With it, Send also remembers delivered issues for 7 days, so a retried send does not open the same issue twice |
 | `GITHUB_API` | optional | Replaces `https://api.github.com`. For tests |
 
@@ -285,7 +287,7 @@ It was run on Cloudflare Workers and on Node only.
 - A fragment share link (`#review=...`) holds the review inside the link. Browsers do not send the fragment to any server. Anyone who has the link can read the review, and so can any app you paste it into.
 - A short share link (`?review=<id>`) is stored in your Worker for 90 days. Anyone who has it can read it.
 - A share link can only propose changes to text and image notes. Entries that point at anything else are dropped, text is applied as text and never as markup, and proposed text shows only while review mode is on.
-- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.1`) or copy the file to your own site.
+- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.5.0`) or copy the file to your own site.
 - The key and `ALLOWED_ORIGINS` stop other websites from using your Worker. They do not stop a program that sends its own `Origin` header and has the key.
 - Telemetry is off unless the site owner turns it on (see below).
 

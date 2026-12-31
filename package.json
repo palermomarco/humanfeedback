@@ -1,7 +1,7 @@
 {
   "name": "humanfeedback",
-  "version": "0.4.1",
-  "description": "Clients tap text or images on your site, propose changes, and you get them as an agent-ready prompt, a share link, a GitHub issue or a webhook call.",
+  "version": "0.5.0",
+  "description": "Open-source website feedback tool. Clients change text on the page itself, and you get a prompt for Claude Code, Codex or Cursor, a share link, a GitHub issue or a webhook call.",
   "type": "module",
   "license": "MIT",
   "repository": "github:palermomarco/humanfeedback",
@@ -24,7 +24,10 @@
     "website-feedback",
     "visual-feedback",
     "website-annotation",
-    "client-feedback"
+    "client-feedback",
+    "website-feedback-tool",
+    "annotation-tool",
+    "marker-io-alternative"
   ],
   "files": [
     "src",
