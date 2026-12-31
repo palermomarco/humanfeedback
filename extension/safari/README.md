@@ -1,0 +1,108 @@
+# Safari
+
+A Mac app that carries the extension: Safari installs extensions only from an app. The app has one window that says how to turn the extension on, in English and Italian. It is not signed for distribution and not in the App Store yet.
+
+Read [../README.md](../README.md) first. It describes the code all browsers share.
+
+## Build
+
+Needs a Mac with Xcode (built with 15.4) and Node. No account.
+
+```bash
+node extension/safari/build.mjs   # extension/dist/humanfeedback.app, signed ad hoc
+```
+
+The script builds the extension, builds the app for Apple silicon and Intel, checks the signature, and checks that the app holds exactly the files of `extension/dist/safari`. Xcode's own files go to a temporary folder that is removed at the end. The version comes from `../manifest.base.json`.
+
+To sign and upload from Xcode:
+
+```bash
+DEVELOPMENT_TEAM=<team id> BUILD=1 node extension/safari/build.mjs project
+open extension/safari/app/humanfeedback.xcodeproj   # Product > Archive, then Distribute App
+```
+
+The team id and the build number go to `extension/dist/safari.xcconfig`, which git ignores. Do not choose the team in Xcode's Signing tab: that writes it into the project file. Every upload of the same version needs a higher `BUILD`.
+
+## What is here
+
+| Path | What it is |
+|---|---|
+| `manifest.json` | Manifest keys for Safari only |
+| `app/` | Xcode project, app and extension target. The files of the extension are not here: the project takes them from `extension/dist/safari` |
+| `build.mjs` | See above |
+| `check.mjs`, `driver.mjs`, `check.m` | The checks, run in WebKit without Safari |
+| `listing.md` | Texts and answers for App Store Connect |
+| `store/` | App Store pictures and the script that makes them |
+
+**Why the project is committed.** Apple's converter (`safari-web-extension-converter`, now called `safari-web-extension-packager`) could make it on every build instead. Its output depends on the Xcode version, holds absolute paths and the name of the Mac's user, ignores part of the bundle identifier it is given (15.4 turned `dev.humanfeedback.safari` into `dev.humanfeedback.humanfeedback`), and scales a 128 pixel icon up to 1024. The texts and the icon of the app would have to be patched in each time. The committed project started from that output and is about 20 small files.
+
+**Bundle identifier.** `dev.humanfeedback.safari`, and `dev.humanfeedback.safari.Extension` for the extension. This is a proposal from the domain `humanfeedback.dev`. It cannot change after the first upload.
+
+**Manifest.**
+
+- `background.scripts` without `persistent`. With manifest version 3 every background page is nonpersistent ([Apple](https://developer.apple.com/documentation/safariservices/assessing-your-safari-web-extension-s-browser-compatibility)), and `persistent` was the only key the converter warned about. Without it there are no warnings.
+- `strict_min_version` is 16.4, the first Safari with constructable stylesheets and `CompressionStream` ([compatibility data](https://github.com/mdn/browser-compat-data)). Without the first, a page with a strict policy may show the overlay without its styles. 17.4 is the oldest version whose engine was tried.
+- The app needs macOS 13, the first with "Settings" instead of "Preferences".
+
+**Entitlements.** Both targets run in the sandbox. The app also has `com.apple.security.network.client`: it opens no connection, but without it the web view in its window stays blank, even for a local file (tried on macOS 14.4). The extension target does not have it.
+
+## Test
+
+### Automated, in WebKit
+
+```bash
+node extension/safari/check.mjs
+WEBKIT=<folder with WebKit.framework> node extension/safari/check.mjs   # another WebKit build
+```
+
+This loads the built extension in WebKit's own extension runtime (`WKWebExtension`), presses its button and runs the list in [../README.md](../README.md). **It is not a Safari test.** Safari's toolbar, permission questions, download question and share menu are not part of it. Before macOS 15.4 the runtime is private API, used here only by the test program and not by the app. The program has its own pasteboard, so your clipboard is not touched.
+
+### By hand, in Safari
+
+1. Run `node extension/safari/build.mjs`, then open `extension/dist/humanfeedback.app`.
+2. Safari > Settings > Advanced: select "Show features for web developers".
+3. Safari > Settings > Developer: select "Allow unsigned extensions". Safari asks for the password of the Mac, and forgets this setting when it quits.
+4. Safari > Settings > Extensions: select humanfeedback.
+5. Run `node extension/test/pages.mjs 8123` and go through the list in [../README.md](../README.md).
+
+To undo: clear the boxes of steps 4, 3 and 2, quit the app and delete it.
+
+Newer versions of Safari can also load `extension/dist/safari` without the app: Settings > Developer > "Add Temporary Extension…" ([Apple](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension)). Safari 17.4.1 does not have that button.
+
+### What was tested
+
+On macOS 14.4.1, 31 December 2026, version 0.1.0. "Passed" is always `check.mjs`.
+
+| Check | WebKit 17.4.1 (the system's) | WebKit 26.5 (Playwright's build) | Safari |
+|---|---|---|---|
+| 1. Styled overlay, edit, image note, page note, on `/plain` and `/strict` | passed | passed | not tested |
+| 2. Copy prompt | passed | passed | not tested |
+| 2. Text shown when the clipboard is refused | not tested | not tested | not tested |
+| 3. Download file | passed | passed | not tested |
+| 4. Copy share link, open it, see the changes | passed | passed | not tested |
+| 4. Share menu ("Share review") | not tested | not tested | not tested |
+| 5. Second and third click | passed | passed | not tested |
+| 6. `/own` | passed | passed | not tested |
+| 7. `/blocked` | passed | passed | not tested |
+| 8. `!` and its tooltip, on `about:blank` | passed | passed | not tested |
+| 9. No request to the test server | passed | passed | not tested |
+
+Check 9 sees requests to the test server only, not to other hosts.
+
+The app: signature, property lists and registration (`pluginkit`) checked, and its page rendered in both languages. Not tested: whether it shows the right state once Safari knows the extension, and its button.
+
+## How Safari behaves
+
+"Seen" means seen in the two WebKit builds above, not in Safari.
+
+- **Permission.** A click on the button gives access to that site in that tab until the tab goes to another site, and Safari shows no question for it ([Apple, WWDC21](https://developer.apple.com/videos/play/wwdc2021/10104/)). Seen: no request for site access.
+- **Clipboard.** Writing needs a click and a secure page, so on `http://` sites the overlay shows the text to copy by hand ([WebKit](https://webkit.org/blog/10855/async-clipboard-api/)). Seen working on `localhost`.
+- **Share.** `navigator.share` also needs a click and a secure page ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share)). Only from the docs.
+- **Page policy.** Seen: a policy that forbids scripts, inline styles and connections, with Trusted Types on, stops neither the script nor its styles.
+- **Storage.** Seen: the script runs in an isolated world, where the page cannot see its variables. `localStorage` is the site's, shared with the page.
+- **Download.** Seen: the file made in the page is downloaded, although its address is revoked at once. Safari may first ask whether the site can download ([Apple](https://support.apple.com/guide/safari/websites-ibrwe2159f50/mac)). Only from the docs.
+- **Button.** Seen: `setBadgeText` and `setTitle` work per tab. `scripting.executeScript` answers with one object per frame, with `result: null` for a script that returns nothing, and adds `error` when the script fails.
+
+## iPhone and iPad
+
+Not included. It would take an iOS app target and an iOS extension target with the same files (the converter can add them with `--rebuild-project`), an app window for iOS that explains where the Settings app has the extensions of Safari, iPhone and iPad pictures, and tests on devices, which need a paid developer account. iOS uploads need Xcode 26 or later. The overlay already has a layout for phones and touch, but the way to the button (Safari's page menu), the on-screen keyboard and the share sheet would need their own checks.

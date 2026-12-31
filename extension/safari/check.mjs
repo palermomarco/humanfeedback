@@ -1,0 +1,107 @@
+// The checks of ../README.md in WebKit's own web extension runtime, not in Safari: node extension/safari/check.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { serve } from '../test/pages.mjs';
+import { drive } from './driver.mjs';
+
+const site = await serve();
+const { send, page, until, open, started, close } = await drive();
+let failed = 0;
+async function check(name, job) {
+  try { await job(); console.log(`ok    ${name}`); } catch (error) { failed += 1; console.log(`FAIL  ${name}\n      ${error.message}`); }
+}
+const isOn = () => page("document.documentElement.classList.contains('review-on')");
+const press = async (on) => { await send('press'); assert.equal(await until(async () => (await isOn()) === on), true, `the button did not turn the overlay ${on ? 'on' : 'off'}`); };
+const click = (selector) => page(`ui.querySelector('${selector}').click()`);
+const status = (words) => until(async () => (await page("ui.querySelector('[data-review-status]').textContent")).includes(words));
+const title = () => page("$('#title').textContent");
+const TYPO = 'Fresh bread, baked evry morning';
+const FIXED = 'Fresh bread, baked every morning';
+
+try {
+  console.log(`WebKit ${started.webkit}, permissions ${started.permissions}, errors: ${started.errors.join('; ') || 'none'}`);
+  assert.equal(started.loaded, true);
+
+  for (const path of ['/plain', '/strict']) {
+    await open(site.origin + path);
+    const before = site.requests.length;
+    await check(`1 ${path}: styled overlay, text edit, image note, page note`, async () => {
+      await press(true);
+      assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
+      assert.equal(await page('typeof humanfeedbackToggle'), 'undefined'); // isolated world
+      assert.equal(await page("getComputedStyle(ui.querySelector('[data-review-fab]')).backgroundColor"), 'rgb(179, 38, 30)');
+      assert.equal(await page("getComputedStyle($('[data-review-host]')).height"), '0px');
+      await page(`($('#title').click(), $('#title').textContent = '${FIXED}', ui.querySelector('[data-review-save]').click())`);
+      await page("($('#image').click(), ui.querySelector('[data-review-comment]').value = 'A brighter photo', ui.querySelector('[data-review-save]').click())");
+      await click('[data-review-note]');
+      await page("(ui.querySelector('[data-review-note-input]').value = 'Add the address', ui.querySelector('[data-review-note-save]').click())");
+      assert.equal(await page("ui.querySelectorAll('[data-review-item]').length"), 3);
+    });
+    await check(`2 ${path}: prompt on the pasteboard`, async () => {
+      await click('[data-review-copy-prompt]');
+      assert.equal(await status('Prompt copied.'), true);
+      const { text } = await send('pasteboard');
+      for (const words of [TYPO, FIXED, 'A brighter photo', 'Add the address']) assert.ok(text.includes(words), words);
+    });
+    await check(`3 ${path}: JSON file downloaded`, async () => {
+      await click('[data-review-download]');
+      const file = await until(async () => { try { return JSON.parse(readFileSync((await send('download')).path, 'utf8')); } catch { return null; } });
+      assert.equal(file?.revisions.length, 3);
+    });
+    await check(`5 ${path}: second click restores the page, third shows the changes`, async () => {
+      await press(false);
+      assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 0);
+      assert.equal(await title(), TYPO);
+      await press(true);
+      assert.equal(await until(async () => (await title()) === FIXED), true);
+    });
+    await check(`4 ${path}: link copied, inert without the button, shows the changes with it`, async () => {
+      await click('[data-review-share]');
+      assert.equal(await status('Link copied.'), true);
+      const { text } = await send('pasteboard');
+      assert.match(text, /#review=z/); // compressed
+      await page('localStorage.clear()'); // the link has to bring the changes
+      await open(text);
+      assert.equal(await title(), TYPO);
+      await press(true);
+      assert.equal(await until(async () => (await title()) === FIXED), true);
+    });
+    await check(`9 ${path}: no request from the extension`, async () => {
+      assert.deepEqual(site.requests.slice(before).filter((asked) => asked !== path && asked !== '/pixel.svg'), []);
+    });
+    await page('localStorage.clear()');
+  }
+
+  await check("6 /own: the page's own overlay, never a second one", async () => {
+    await open(`${site.origin}/own`);
+    await until(() => page("Boolean($('[data-review-host]'))"));
+    for (const on of [true, false]) {
+      await press(on);
+      assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
+    }
+  });
+  await check('7 /blocked: starts, and obeys no setting of the page', async () => {
+    await open(`${site.origin}/blocked`);
+    await press(true);
+    await page(`($('#title').click(), $('#title').textContent = '${FIXED}', ui.querySelector('[data-review-save]').click())`);
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+    assert.deepEqual(site.requests.filter((path) => ['/telemetry', '/endpoint'].includes(path)), []);
+  });
+  await check('  no "!" on the button after the clicks above, no request for site access', async () => {
+    assert.deepEqual(await send('button'), { badge: '', label: 'Review this page', prompts: [] });
+  });
+  await check('8 a page that takes no script: "!" and the reason', async () => {
+    await send('open', 'about:blank');
+    await send('press');
+    const button = await until(async () => { const now = await send('button'); return now.badge && now; });
+    assert.equal(button?.badge, '!');
+    assert.equal(button.label, 'humanfeedback cannot run on this page');
+  });
+} catch (error) {
+  failed += 1;
+  console.log(`FAIL  ${error.message}`);
+} finally {
+  close();
+  site.close();
+}
+process.exitCode = failed ? 1 : 0;

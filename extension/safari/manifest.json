@@ -1,3 +1,12 @@
 {
-  "background": { "scripts": ["background.js"], "persistent": false }
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "safari": {
+      "strict_min_version": "16.4"
+    }
+  }
 }
