@@ -111,19 +111,8 @@ function watch() {
 function close() {
   watcher.disconnect();
   stop?.();
-  if (stop) restoreUnmarked();
   stop = host = null;
   forgetTexts();
-}
-
-// The page's overlay takes the mark off a text of ours that its own change does not expect, and stop() restores marked texts only.
-function restoreUnmarked() {
-  let storage = null;
-  try { storage = localStorage; } catch { /* blocked: the page's overlay has no saved changes either */ }
-  for (const rev of readStore(storage, EXTENSION_KEY).revisions) {
-    const el = rev.path === win_path(document) ? resolveTarget(document, rev) : null;
-    if (el && textOf(el) === normalize(rev.proposed)) restoreOriginal(el);
-  }
 }
 
 // The page may change its texts before the review opens again.
@@ -149,6 +138,7 @@ function toggle() {
   stop = initReview(document, window, {
     endpoint: '',
     telemetry: 'off',
+    keyParam: `${EXTENSION_KEY}-key`, // left out of the links; build.mjs keeps the overlay from reading it
     storageKey: EXTENSION_KEY,
     lang,
     messages: extensionMessages(lang, saves),
