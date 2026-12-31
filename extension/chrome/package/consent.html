@@ -10,7 +10,7 @@
     body { max-width: 40rem; margin: 2rem auto; padding: 0 1.5rem; font: 1rem/1.5 system-ui, sans-serif; }
     h1 { font-size: 1.5rem; }
     button { padding: .6rem 1.2rem; border: 0; border-radius: 4px; background: #b3261e; color: #fff; font: inherit; cursor: pointer; }
-    :focus-visible { outline: 2px solid; outline-offset: 2px; }
+    :focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -21,7 +21,7 @@
   <p data-text="consentShares"></p>
   <p data-text="consentDecline"></p>
   <button type="button" data-text="consentAgree"></button>
-  <p role="status"></p>
+  <p role="status" tabindex="-1"></p>
   <script src="consent.js"></script>
 </body>
 </html>
