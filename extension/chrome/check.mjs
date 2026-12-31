@@ -31,6 +31,8 @@ let nextId = 0;
 const waiting = new Map();
 const sessions = new Map();
 const requests = [];
+// Keep even short-lived isolated worlds so a script that only reads the page is observable.
+const extensionContexts = new Set();
 const workers = new Map();
 const internalPages = new Set();
 const downloadsStarted = [];
@@ -46,6 +48,7 @@ function send(method, params = {}, sessionId) {
 async function attach({ targetInfo, sessionId }) {
   if (targetInfo.type === 'service_worker') workers.set(sessionId, targetInfo.url);
   await send('Network.enable', {}, sessionId);
+  if (targetInfo.type === 'page') await send('Runtime.enable', {}, sessionId);
   await send('Runtime.runIfWaitingForDebugger', {}, sessionId);
   sessions.set(targetInfo.targetId, sessionId);
 }
@@ -64,6 +67,10 @@ chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
       else pending.resolve(result);
     } else if (method === 'Target.attachedToTarget') {
       attach(params).catch(error => { attachError = error; });
+    } else if (method === 'Runtime.executionContextCreated') {
+      if (params.context.origin === `chrome-extension://${extensionId}`) extensionContexts.add(sessionId);
+    } else if (method === 'Network.webTransportCreated') {
+      requests.push({ sessionId, type: 'WebTransport', url: params.url });
     } else if (method === 'Network.requestWillBeSent') {
       const { request, type, initiator } = params;
       requests.push({ sessionId, type, url: request.url, method: request.method, initiator: initiator.type });
@@ -219,6 +226,17 @@ async function download(before, path, expectedChanges, expectedName) {
   assert.equal(downloadsStarted.length, before.length + 1);
 }
 
+const message = key => background(`chrome.i18n.getMessage(${JSON.stringify(key)})`);
+
+async function untouched(p, agreed = false) {
+  assert(await p.ui('!hosts.length && !on && !localStorage.length && !sessionStorage.length'), 'Page changed before review');
+  assert(!extensionContexts.has(p.id), 'Extension ran on the page before review');
+  for (const area of ['local', 'session', 'sync', 'managed']) {
+    const expected = agreed && area === 'local' ? { agreed: true } : {};
+    assert.deepEqual(await background(`chrome.storage.${area}.get(null)`), expected, `Unexpected chrome.storage.${area}`);
+  }
+}
+
 async function agreement(p) {
   // A silent recorder must not be enough to pass check 9.
   for (const [id, source] of [[p.id, 'page'], [worker, 'worker']]) {
@@ -227,35 +245,41 @@ async function agreement(p) {
     await evaluate(id, `fetch('${url}', {mode:'no-cors'}).then(() => true)`);
     await until(source + ' network probe', () => requests.some(r => r.sessionId === id && r.url === url));
   }
-  assert.deepEqual(await background('chrome.storage.local.get(null)'), {});
+  await untouched(p);
   await p.action();
   const url = `chrome-extension://${extensionId}/consent.html`;
   const agreementTab = () => until('agreement page', async () => (await targets('page')).find(t => t.url === url));
   const first = await agreementTab();
+  await untouched(p);
   await send('Target.closeTarget', { targetId: first.targetId });
   await until('closing without agreeing', async () => !(await targets('page')).some(t => t.targetId === first.targetId));
   await p.focus();
-  assert(await p.ui('!hosts.length && !on && !localStorage.length'));
+  await untouched(p);
   await p.action();
   const c = await controls((await agreementTab()).targetId);
   await c.focus();
-  await c.wait(`document.querySelector('button')?.textContent === 'Agree and continue'`);
-  for (const name of ['consentReads', 'consentSaves', 'consentShares', 'consentDecline']) {
-    assert(await c.js(`document.querySelector('[data-text="${name}"]').innerText.trim()`));
+  await c.wait("document.readyState === 'complete' && document.querySelector('button')?.textContent");
+  assert.equal(await c.js('document.documentElement.lang'), await message('lang'));
+  for (const key of ['consentTitle', 'consentReads', 'consentSaves', 'consentShares', 'consentDecline', 'consentAgree']) {
+    const selector = `document.querySelector('[data-text="${key}"]')`;
+    assert(await c.js(`${selector}.checkVisibility({ opacityProperty: true, visibilityProperty: true })`), key + ' hidden');
+    const expected = await message(key);
+    assert(expected);
+    assert.equal(await c.js(`${selector}.innerText.trim()`), expected, key);
   }
-  const untouched = () => p.ui('!hosts.length && !on && !localStorage.length');
-  assert(await untouched());
-  assert.deepEqual(await background('chrome.storage.local.get(null)'), {});
+  assert(await c.js('!localStorage.length && !sessionStorage.length'));
+  await untouched(p);
   await c.click('button');
   await c.wait(`document.querySelector('button').hidden && document.querySelector('[role=status]').textContent`);
-  assert.deepEqual(await background('chrome.storage.local.get(null)'), { agreed: true });
-  assert(await untouched());
+  assert.equal(await c.js('document.activeElement.textContent'), await message('consentDone'));
+  await untouched(p, true);
   await p.focus();
   console.log('OK first use: agreement before any review');
 }
 
 async function review(p, path) {
   await start(p);
+  assert(extensionContexts.has(p.id), 'Recorder missed the extension context after agreement');
   assert(await p.ui(`root.adoptedStyleSheets.length && document.adoptedStyleSheets.length &&
     getComputedStyle(find('dock')).position === 'fixed'`));
   if (path === '/strict') {
@@ -317,6 +341,8 @@ async function review(p, path) {
 
   await p.action();
   await p.wait(`!hosts.length && !on && title.textContent === '${published}'`);
+  assert.equal(await p.js("document.querySelector('[data-review-spacer]') !== null"), false, 'Spacer left behind');
+  assert.equal(await p.js('document.adoptedStyleSheets.length + document.styleSheets.length'), 0, 'Page styles left behind');
   const restored = `title.textContent === '${proposed}' && root.querySelectorAll('[data-review-item]').length === 3`;
   await start(p);
   await p.wait(restored);
@@ -383,7 +409,7 @@ async function blocked() {
   const restricted = await page('chrome://version/');
   await restricted.action();
   await until('refused badge', async () => (await restricted.button())[0] === '!');
-  assert.deepEqual(await restricted.button(), ['!', 'humanfeedback cannot run on this page']);
+  assert.deepEqual(await restricted.button(), ['!', await message('cannotRun')]);
   console.log('8 OK restricted page badge and explanation');
 }
 
