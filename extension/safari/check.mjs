@@ -205,7 +205,7 @@ try {
     assert.deepEqual(await send('button'), { badge: '', label: 'Review this page', prompts: [] });
   });
   await check('8 a page that takes no script: "!" and the reason', async () => {
-    await send('open', 'about:blank');
+    await open('about:blank'); // a press before it has loaded goes to the page before
     await send('press');
     const button = await until(async () => { const now = await send('button'); return now.badge && now; });
     assert.equal(button?.badge, '!');
