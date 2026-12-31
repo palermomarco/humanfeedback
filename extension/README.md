@@ -13,6 +13,8 @@ Runs the humanfeedback overlay on any page after a click on the toolbar button: 
 - Short links (`?review=<id>`) and **Send** need a backend set up by the site's owner. The extension has none. Like the script tag, it removes a `review` parameter from the address when it starts, even if the site uses that name for something else.
 - A full page load removes the overlay. Click the button again.
 - Closing the review puts back the published markup of a changed element, but not what the page's scripts had attached inside it. Reload the page if something in it stops reacting. The script tag has the same limit.
+- If you change a link or bold text and then the paragraph or heading around it, closing the review leaves the first change on the page until you reload it. The script tag has the same limit.
+- If the page's own overlay starts after the extension's and opens an editor by itself (you followed one of its changes from another page) on a text you just changed with the extension, that text can stay in the page's overlay until you reload.
 - A share link holds the page's full address, private parts included, and its fragment gives way to the review: on a site that keeps its route after the `#`, the link opens the start page.
 - Where a site or the browser blocks storage, nothing survives closing the review. The overlay says so when it starts.
 - Only the top page is reviewed, not the frames inside it.
