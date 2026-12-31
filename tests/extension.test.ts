@@ -90,9 +90,12 @@ describe('extension content script', () => {
     expect(page.isOn()).toBe(true);
   });
 
-  it('stops when the page drops the overlay', async () => {
+  it.each([
+    ['the overlay', () => page.hosts()[0].remove()],
+    ['its whole body', () => page.doc.body.replaceWith(page.doc.createElement('body'))],
+  ])('stops when the page drops %s', async (_name, drop) => {
     page.click();
-    page.hosts()[0].remove();
+    drop();
     await vi.waitFor(() => expect(page.isOn()).toBe(false));
   });
 
@@ -123,16 +126,41 @@ describe('extension content script', () => {
     expect(title.textContent).toBe('Old title');
   });
 
-  it('takes the text of the page as it is at each start', () => {
+  it.each([[false], [true]])("hands over once when the page's own overlay opens by itself, ours removed: %s", async (drop) => {
+    const saved: string[] = [];
+    Object.assign(page.window.URL, { createObjectURL: () => 'blob:review', revokeObjectURL: () => {} });
+    page.window.HTMLAnchorElement.prototype.click = function click() { saved.push(this.download); };
+    page.window.sessionStorage.setItem('review-overlay:on', '1');
     page.click();
     const title = page.doc.getElementById('title')!;
     title.click();
+    title.textContent = 'New title';
+    page.ui('[data-review-save]')!.click();
+    page.ui('[data-review-fab]')!.click(); // closed by the user
+    const ours = page.hosts()[0];
+    if (drop) ours.remove();
+    page.window.eval(`(() => { ${overlay.replace(/^export /gm, '')} })()`);
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(page.hosts()).toHaveLength(1);
+    expect(page.hosts()[0]).not.toBe(ours);
+    expect(page.isOn()).toBe(true);
+    expect(page.ui('[data-review-fab]')!.getAttribute('aria-expanded')).toBe('true');
+    expect(title.textContent).toBe('Old title');
+  });
+
+  it.each([
+    ['toolbar button', () => page.click()],
+    ["overlay's own button", () => page.ui('[data-review-fab]')!.click()],
+  ])('takes the text of the page as it is at each start (%s)', (_name, press) => {
     page.click();
+    const title = page.doc.getElementById('title')!;
+    title.click();
+    press();
     title.textContent = 'Updated by the site';
-    page.click();
+    press();
     title.click();
     expect(page.ui('[data-review-orig]')!.textContent).toBe('Updated by the site');
-    page.click();
+    press();
     expect(title.textContent).toBe('Updated by the site');
   });
 

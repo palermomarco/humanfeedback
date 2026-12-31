@@ -81,24 +81,33 @@ const find = (name) => host.shadowRoot.querySelector(`[data-review-${name}]`);
 
 // The page's overlay can start after ours: ours goes, and an open review stays open in the page's.
 const watcher = new MutationObserver(() => {
-  if (!host.isConnected) { close(); return; } // the page dropped the overlay: stop catching clicks
   const own = pageButton();
-  if (!own) return;
-  const wasOn = isOn();
+  if (!own) {
+    if (!host.isConnected) close(); // the page dropped the overlay: stop catching clicks
+    return;
+  }
+  // Not isOn(): the page's overlay sets the same class, and can open by itself.
+  const open = [own, find('fab')].some((button) => button.getAttribute('aria-expanded') === 'true');
   if (!find('send').hidden) { // there are changes, and from here on nothing shows them: hand them over as a file
-    if (!wasOn) find('fab').click(); // the download button is in the open review
+    if (!find('download')) { // it is in the open review only
+      document.documentElement.classList.remove('review-on');
+      find('fab').click();
+    }
     find('download').click();
   }
-  close();
-  if (wasOn && !isOn()) own.click();
+  close(); // takes the class away, also from the page's overlay
+  if (open) own.click();
 });
 
 function close() {
   watcher.disconnect();
   stop?.();
   stop = host = null;
-  originalHtml = new WeakMap(); // the page may change its texts before the next start
+  forgetTexts();
 }
+
+// The page may change its texts before the review opens again.
+function forgetTexts() { originalHtml = new WeakMap(); }
 
 function canSave() {
   try {
@@ -128,7 +137,8 @@ function toggle() {
   host = pageButton().getRootNode().host; // there was none before, so this one is ours
   if (find('fab').getAttribute('aria-expanded') === 'false') find('fab').click();
   if (!saves) find('status').textContent = EXTENSION_TEXT[lang].noStorage;
-  watcher.observe(document.body, { childList: true });
+  find('fab').addEventListener('click', () => { if (!isOn()) forgetTexts(); });
+  for (const node of [document.documentElement, document.body]) watcher.observe(node, { childList: true }); // the page can replace its <body>
 }
 
 globalThis.humanfeedbackToggle = toggle;
