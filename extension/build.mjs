@@ -23,6 +23,8 @@ export function contentScript(source = read('..', 'src', 'overlay.js')) {
   overlay = replaceOnce(overlay, /^if \(typeof document !== 'undefined'\) \{\n[\s\S]*?^\}\n/m, '');
   // The page's data-review-* attributes (telemetry, endpoint, activation) are not instructions for the extension.
   overlay = replaceOnce(overlay, /^function findScript\(doc\) \{\n[\s\S]*?^\}\n/m, 'function findScript() { return null; }\n');
+  // A key in the address is for the backend of the page's overlay: the extension has none, so it stays there and is not stored.
+  overlay = replaceOnce(overlay, /captureKey\(win, state, cfg\.keyParam\)/, 'false');
   // The launcher forgets the published texts when it closes the overlay.
   overlay = replaceOnce(overlay, /^const originalHtml = /m, 'let originalHtml = ');
   // In a Firefox content script the page's stream refuses a buffer the script made, but takes one from a Blob.
