@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,10 +61,13 @@ const profile = mkdtempSync(join(tmpdir(), 'humanfeedback-'));
 const site = await serve();
 let firefox;
 try {
+  const downloads = join(profile, 'downloads');
+  mkdirSync(downloads);
+  const files = () => readdirSync(downloads).sort();
   const prefs = {
     'marionette.port': 0,
     'browser.download.folderList': 2,
-    'browser.download.dir': profile,
+    'browser.download.dir': downloads,
     'browser.download.alwaysOpenPanel': false,
     'browser.shell.checkDefaultBrowser': false,
     'browser.startup.homepage_override.mstone': 'ignore',
@@ -83,7 +86,6 @@ try {
   const call = await connect(port);
   const session = await call('WebDriver:NewSession', { capabilities: { alwaysMatch: {} } });
   console.log('Firefox', session.capabilities.browserVersion);
-  assert.equal((await call('Addon:Install', { path: out, temporary: true })).value, addon);
   const js = async (script, ...args) => (await call('WebDriver:ExecuteScript', { script, args, sandbox: 'default', newSandbox: true })).value;
   const visit = url => call('WebDriver:Navigate', { url });
   const chrome = async (script, ...args) => {
@@ -94,9 +96,8 @@ try {
   await call('WebDriver:SetWindowRect', { width: 1280, height: 900 });
   const button = addon.replace(/[^a-z0-9_-]/gi, '_') + '-browser-action';
   await chrome(`
-    window.CustomizableUI.addWidgetToArea(arguments[0], window.CustomizableUI.AREA_NAVBAR);
     window.reviewRequests = [];
-    const id = arguments[1], origin = arguments[2];
+    const id = arguments[0], origin = arguments[1];
     Services.obs.addObserver(subject => {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       const { triggeringPrincipal, loadingPrincipal } = channel.loadInfo;
@@ -106,7 +107,10 @@ try {
         window.reviewRequests.push({ byAddon, url: channel.URI.specIgnoringRef });
       }
     }, 'http-on-modify-request');
-  `, button, addon, site.origin);
+  `, addon, site.origin);
+  // Start observing before installation, including the first background script execution.
+  assert.equal((await call('Addon:Install', { path: out, temporary: true })).value, addon);
+  await chrome('window.CustomizableUI.addWidgetToArea(arguments[0], window.CustomizableUI.AREA_NAVBAR)', button);
   const action = code => chrome(`
     const b = document.getElementById(arguments[0]).querySelector('.webextension-browser-action');
     ${code}
@@ -135,6 +139,9 @@ try {
     const actions = Array.from(text).flatMap(value => [{ type: 'keyDown', value }, { type: 'keyUp', value }]);
     await call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'keyboard', actions }] });
   }
+  const setClipboard = text => chrome(`
+    Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString(arguments[0]);
+  `, text);
   const clipboard = () => chrome(`
     const t = Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable);
     t.init(null);
@@ -153,13 +160,36 @@ try {
   const imageNote = 'Show the whole loaf';
   const pageNote = 'Add opening hours';
   const waitForText = text => until(text, () => ui('return title.textContent === arguments[0]', text));
-  const assertReview = ({ revisions }, path) => {
-    assert.equal(revisions.length, 3);
-    assert(revisions.every(item => item.path === path));
-    assert.deepEqual(revisions.map(item => [item.selector, item.proposed, item.comment]), [
-      ['#title', proposed, ''], ['#image', '', imageNote], [null, '', pageNote],
-    ]);
-  };
+  async function editTitle() {
+    await click('#title');
+    await waitFor('title.isContentEditable');
+    await js('getSelection().selectAllChildren(document.getElementById("title"))');
+    await type('Fresh bread, baked ');
+    await setClipboard('every morning');
+    const modifier = process.platform === 'darwin' ? '\uE03D' : '\uE009';
+    await call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'keyboard', actions: [
+      { type: 'keyDown', value: modifier }, { type: 'keyDown', value: 'v' },
+      { type: 'keyUp', value: 'v' }, { type: 'keyUp', value: modifier },
+    ] }] });
+    await waitForText(proposed);
+    await click('save');
+    await waitFor('!title.isContentEditable && getComputedStyle(title).outlineStyle === "solid"');
+    await waitForText(proposed);
+  }
+
+  const titleChange = ['#title', published, proposed, ''];
+  async function checkDownload(before, path, expected) {
+    const file = await until('one new completed review JSON file', () => {
+      const added = files().filter(name => !before.includes(name));
+      if (!added.length || added.some(name => name.endsWith('.part'))) return false;
+      assert.equal(added.length, 1, JSON.stringify(added));
+      assert.match(added[0], /^review-.*\.json$/);
+      return readFileSync(join(downloads, added[0]), 'utf8');
+    });
+    const { revisions } = JSON.parse(file);
+    assert.deepEqual(revisions.map(r => [r.path, r.selector, r.original, r.proposed, r.comment]),
+      expected.map(change => [path, ...change]));
+  }
 
   for (const path of ['/plain', '/strict']) {
     await visit(site.origin + path);
@@ -172,21 +202,7 @@ try {
       assert(await js(`try { document.createElement('p').innerHTML = 'x'; return false; }
         catch (error) { return error.name === 'TypeError'; }`), 'Trusted Types must be enforced');
     }
-    await click('#title');
-    await waitFor('title.isContentEditable');
-    await js('getSelection().selectAllChildren(document.getElementById("title"))');
-    await type('Fresh bread, baked ');
-    await chrome(`Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper)
-      .copyString('every morning')`);
-    const modifier = process.platform === 'darwin' ? '\uE03D' : '\uE009';
-    await call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'keyboard', actions: [
-      { type: 'keyDown', value: modifier }, { type: 'keyDown', value: 'v' },
-      { type: 'keyUp', value: 'v' }, { type: 'keyUp', value: modifier },
-    ] }] });
-    await waitForText(proposed);
-    await click('save');
-    await waitFor('!title.isContentEditable && getComputedStyle(title).outlineStyle === "solid"');
-    await waitForText(proposed);
+    await editTitle();
     await click('#image');
     await waitFor('find("comment") && root.activeElement === find("comment")');
     await type(imageNote);
@@ -202,15 +218,23 @@ try {
     await waitFor('find("status").textContent.includes("Prompt copied")');
     const prompt = await clipboard();
     for (const item of [published, proposed, imageNote, pageNote, path]) assert(prompt.includes(item), item);
+    // No gesture for this click. Do not let the previous copy mask a failed assertion.
+    const sentinel = 'Unrelated clipboard text';
+    await setClipboard(sentinel);
+    assert.equal(await clipboard(), sentinel);
+    await waitFor('!navigator.userActivation.isActive');
+    await ui('find("copy-prompt").click()');
+    await waitFor('find("copy-fallback") != null');
+    assert.deepEqual(await ui(`
+      const area = find('copy-fallback');
+      return [area.value, area.selectionStart, area.selectionEnd, root.activeElement === area];
+    `), [prompt, 0, prompt.length, true]);
+    assert.equal(await clipboard(), sentinel);
     console.log('2 OK', path);
 
+    const before = files();
     await click('download');
-    const file = await until('JSON download', () => {
-      const files = readdirSync(profile);
-      return !files.some(name => name.endsWith('.part')) && files.find(name => /^review-.*\.json$/.test(name));
-    });
-    assertReview(JSON.parse(readFileSync(join(profile, file))), path);
-    unlinkSync(join(profile, file));
+    await checkDownload(before, path, [titleChange, ['#image', '', '', imageNote], [null, '', '', pageNote]]);
     console.log('3 OK', path);
 
     await click('share');
@@ -246,7 +270,7 @@ try {
     await js('document.getElementById("title").textContent = arguments[0]', published);
     await waitForText(proposed); // MutationObserver
     await js('history.pushState(null, "", "/another")');
-    await waitFor('!find("marker")');
+    await waitFor('root && !find("marker")');
     await js('history.back()');
     await waitFor('find("marker") != null');
     console.log('4 OK', path, 'including route and DOM changes');
@@ -262,6 +286,36 @@ try {
     assert(await js(`return document.querySelectorAll('[data-review-host]').length === 1 &&
       document.querySelector('[data-review-host]').id === "original-host"`));
   }
+  // Distinct module URLs keep the HTTP counts independent of the browser cache.
+  const lateModules = [];
+  for (const saved of [false, true]) {
+    const moduleUrl = saved ? '/overlay.js?saved' : '/overlay.js?empty';
+    lateModules.push(moduleUrl);
+    await js('localStorage.clear(); sessionStorage.clear()');
+    await visit(site.origin + '/plain');
+    assert(await ui('return !root && !on'));
+    await toggle();
+    await waitFor('on && find("fab")?.getAttribute("aria-expanded") === "true"');
+    if (saved) await editTitle();
+    assert.equal(await ui('return root.querySelectorAll("[data-review-item]").length'), saved ? 1 : 0);
+    const before = files();
+    await js(`
+      document.querySelector('[data-review-host]').id = 'extension-host';
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.src = arguments[0];
+      document.head.append(script);
+    `, moduleUrl);
+    await waitFor(`!document.getElementById('extension-host') &&
+      document.querySelectorAll('[data-review-host]').length === 1 &&
+      on && find('fab')?.getAttribute('aria-expanded') === 'true'`);
+    await waitForText(published);
+    if (saved) await checkDownload(before, '/plain', [titleChange]);
+    else assert.deepEqual(files(), before);
+    assert(await ui('return on && find("fab")?.getAttribute("aria-expanded") === "true" && !find("item")'),
+      'The page should have an open, independent review');
+  }
+  await js('localStorage.clear(); sessionStorage.clear()');
   console.log('6 OK');
 
   await visit(site.origin + '/blocked');
@@ -282,12 +336,25 @@ try {
       /humanfeedback (cannot run|non può funzionare)/.test(b.getAttribute('tooltiptext'))`));
     console.log('8 OK', page);
   }
+  // Check in an extension document, since ordinary pages never expose this API.
+  // Do this last so opening another copy of the event page cannot affect toolbar tests.
+  const background = await chrome(`
+    return WebExtensionPolicy.getByID(arguments[0]).getURL('_generated_background_page.html');
+  `, addon);
+  await visit(background);
+  assert.deepEqual(await js(`
+    const page = window.wrappedJSObject ?? window;
+    const api = page.browser ?? page.chrome;
+    return [api?.runtime?.id, typeof api?.storage];
+  `), [addon, 'undefined'], 'Firefox should have no storage API for the Chrome consent flow');
+  // Also catch a delayed or duplicate hand-over download, including a partial file.
+  assert.equal(files().length, 3, 'Expected two explicit downloads and one automatic backup');
   const requests = await chrome('return window.reviewRequests');
   assert(requests.some(r => r.url === site.origin + '/plain'), 'Network observer missed test navigation');
-  const allowed = ['/plain', '/strict', '/own', '/blocked', '/pixel.svg', '/overlay.js', '/favicon.ico'];
+  const allowed = ['/plain', '/strict', '/own', '/blocked', '/pixel.svg', '/overlay.js', '/favicon.ico', ...lateModules];
   assert.deepEqual(requests.filter(r => r.byAddon || !allowed.some(path => site.origin + path === r.url)), []);
   assert.deepEqual(site.requests.filter(path => !allowed.includes(path)), []);
-  for (const [page, count] of Object.entries({ '/plain': 2, '/strict': 2, '/own': 1, '/blocked': 1, '/overlay.js': 1 })) {
+  for (const [page, count] of Object.entries({ '/plain': 4, '/strict': 2, '/own': 1, '/blocked': 1, '/overlay.js': 3 })) {
     assert.equal(site.requests.filter(path => path === page).length, count, page);
   }
   console.log('9 OK');
