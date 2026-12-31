@@ -193,7 +193,7 @@ Set them as `data-review-*` attributes on the script tag, or pass them to `initR
 
 `--review-accent` (`#b3261e`), `--review-accent-ink` (`#ffffff`), `--review-ink` (`#1a1a1a`), `--review-line` (`#d0d0d0`), `--review-bg` (`#ffffff`), `--review-surface` (`#ffffff`), `--review-radius` (`4px`), `--review-font` (`system-ui, sans-serif`).
 
-**Languages.** English and Italian are built in. The overlay picks `lang`, then the base language of `<html lang>`, then English. For another language, pass `messages` with the keys you want to change. All keys are in `MESSAGES.en`, exported from `src/overlay.js`. Missing keys fall back to English.
+**Languages.** English, Italian, Spanish, French, German and Brazilian Portuguese are built in. The overlay picks `lang`, then the base language of `<html lang>`, then English. For another language, pass `messages` with the keys you want to change. All keys are in `MESSAGES.en`, exported from `src/overlay.js`. Missing keys fall back to English.
 
 ```js
 initReview(document, window, { messages: { 'fab.label': 'Relecture', 'panel.title': 'Relecture des textes' } });
@@ -234,7 +234,7 @@ The backend is one `fetch(request, env)` function in `dist/worker/index.js`. `ex
 | `WEBHOOK_URL` | or this (secret) | An `https` URL. Use it with the GitHub pair or alone. Sending needs at least one destination |
 | `SITE_URL` | optional | Base for the page link in the issue. Default: the page's own origin |
 | `ISSUE_LABEL` | optional | Label for the issue. Default `content-review` |
-| `ISSUE_LANG` | optional | `en` or `it`. Default `en` |
+| `ISSUE_LANG` | optional | `en`, `it`, `es`, `fr`, `de` or `pt`. Default `en` |
 | `REVIEWS` | optional | A Workers KV namespace for short share links. Without it `POST /share` and `GET /r/<id>` answer 501 and the overlay falls back to the self-contained link. Links last 90 days. With it, Send also remembers delivered issues for 7 days, so a retried send does not open the same issue twice |
 | `GITHUB_API` | optional | Replaces `https://api.github.com`. For tests |
 

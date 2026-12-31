@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ISSUE_MESSAGES, type IssueLang } from '../src/worker/messages';
 import { buildIssue, buildIssues, isAllowedOrigin, parseOrigins, safeEqual, validatePayload } from '../src/worker/issue';
 import worker from '../src/worker/index';
 
@@ -541,11 +542,34 @@ describe('worker fetch handler', () => {
     }
   });
 
+  it('every issue language has the same keys and placeholders, and its own date format', () => {
+    const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    for (const [lang, messages] of Object.entries(ISSUE_MESSAGES)) {
+      expect(Object.keys(messages), lang).toEqual(Object.keys(ISSUE_MESSAGES.en));
+      for (const [key, text] of Object.entries(ISSUE_MESSAGES.en)) expect(placeholders(messages[key]), `${lang} ${key}`).toEqual(placeholders(text));
+    }
+    const title = (lang: IssueLang) => buildIssue(payload() as never, new Date('2026-07-04T10:00:00Z'), { lang, siteUrl: 'https://site.example' }).title;
+    expect(title('de')).toContain('— 04.07.2026 (');
+    expect(title('fr')).toContain('— 04/07/2026 (');
+    expect(title('en')).toContain('— 2026-07-04 (');
+  });
+
+  it('ISSUE_LANG selects any built-in language', async () => {
+    const fetchSpy = stubGithub();
+    try {
+      await worker.fetch(post(payload()), { ...env, ISSUE_LANG: 'de' });
+      const [, options] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+      expect(JSON.parse(options.body as string).title.startsWith('Textprüfung')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('unknown ISSUE_LANG falls back to en and default label applies', async () => {
     const fetchSpy = stubGithub();
     try {
       const { ISSUE_LABEL: _omit, ...noLabel } = env;
-      await worker.fetch(post(payload()), { ...noLabel, ISSUE_LANG: 'de' });
+      await worker.fetch(post(payload()), { ...noLabel, ISSUE_LANG: 'nl' });
       const [, options] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
       const sent = JSON.parse(options.body as string);
       expect(sent.title.startsWith('Content review')).toBe(true);

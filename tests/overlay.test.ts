@@ -194,14 +194,31 @@ describe('review overlay', () => {
     expect(readStore(localStorage)).toEqual({ reviewer: 'Marco', key: 'k', revisions: [full], sending: null });
   });
 
-  it('en and it define exactly the same keys', () => {
-    expect(Object.keys(MESSAGES.it).sort()).toEqual(Object.keys(MESSAGES.en).sort());
+  it('every language defines the same keys with the same placeholders', () => {
+    const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    expect(Object.keys(MESSAGES)).toEqual(['en', 'it', 'es', 'fr', 'de', 'pt']);
+    for (const [lang, messages] of Object.entries(MESSAGES) as [string, Record<string, string>][]) {
+      expect(Object.keys(messages).sort(), lang).toEqual(Object.keys(MESSAGES.en).sort());
+      for (const [key, text] of Object.entries(MESSAGES.en)) {
+        expect(placeholders(messages[key]), `${lang} ${key}`).toEqual(placeholders(text));
+        expect(/\s$/.test(messages[key]), `${lang} ${key} trailing space`).toBe(/\s$/.test(text));
+      }
+    }
+  });
+
+  it('messages that name a button use its exact label', () => {
+    for (const [lang, m] of Object.entries(MESSAGES) as [string, Record<string, string>][]) {
+      for (const key of ['status.link_long', 'status.no_endpoint', 'notice.incomplete']) expect(m[key], `${lang} ${key}`).toContain(m['panel.download']);
+      for (const label of ['bar.resume', 'panel.copy_prompt']) expect(m['notice.incomplete'], `${lang} ${label}`).toContain(m[label]);
+    }
   });
 
   it('resolveLang: explicit > html lang base > en', () => {
     expect(resolveLang('it', 'en')).toBe('it');
     expect(resolveLang('', 'it-IT')).toBe('it');
-    expect(resolveLang('', 'de')).toBe('en');
+    expect(resolveLang('', 'nl')).toBe('en');
+    expect(resolveLang('', 'pt-BR')).toBe('pt');
+    expect(resolveLang('', 'de-AT')).toBe('de');
     expect(resolveLang(undefined, '')).toBe('en');
   });
 });
@@ -576,7 +593,7 @@ describe('review overlay UI', () => {
   });
 
   it('renders english by default and never a raw key', () => {
-    document.documentElement.lang = 'de';
+    document.documentElement.lang = 'nl';
     initReview(document, window);
     expect(ui('[data-review-fab]')!.textContent).toBe(MESSAGES.en['fab.label']);
     enterReview();
