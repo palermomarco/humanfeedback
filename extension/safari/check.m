@@ -154,7 +154,11 @@ static Driver *driver;
         void (^done)(id, NSError *) = ^(id result, NSError *error) { answer(@{@"value": result ?: NSNull.null, @"error": error.description ?: @""}); };
         // evaluateJavaScript counts as a click of the user.
         if ([command[@"as"] isEqualToString:@"no gesture"]) [(id<Runtime>)self.tab.webView _evaluateJavaScriptWithoutUserGesture:value completionHandler:done];
-        else [[command[@"as"] isEqualToString:@"background"] ? [self.context _backgroundWebView] : self.tab.webView evaluateJavaScript:value completionHandler:done];
+        else {
+            WKWebView *view = [command[@"as"] isEqualToString:@"background"] ? [self.context _backgroundWebView] : self.tab.webView;
+            if (view) [view evaluateJavaScript:value completionHandler:done];
+            else answer(@{@"error": @"no background page"});
+        }
     }
 }
 @end

@@ -35,6 +35,8 @@ try {
 
   await check('9 the first start: no request to any host, and a request of the page or of the background page is seen', async () => {
     await open(`${site.origin}/plain`);
+    // WebKit 26.5 can lose a press that comes right after it has loaded the extension. 17.4.1 makes the background page at the first press.
+    assert.equal(await until(() => page("document.readyState === 'complete'", 'background').catch((error) => error.message.includes('no background page'))), true);
     await press(true);
     await page("(fetch('http://page.invalid/').catch(() => {}), 0)");
     await page("(fetch('http://background.invalid/').catch(() => {}), 0)", 'background');
@@ -64,6 +66,7 @@ try {
       await page("(ui.querySelector('[data-review-note-input]').value = 'Add the address', ui.querySelector('[data-review-note-save]').click())");
       assert.equal(await page("ui.querySelectorAll('[data-review-item]').length"), 3);
       assert.deepEqual(await page('Object.keys(localStorage)'), ['humanfeedback-extension']);
+      assert.deepEqual(await page("$('#title').getAttributeNames().filter((name) => name.endsWith('-edited'))"), ['data-review-extension-edited']); // not the mark of the page's overlay
     });
     await check(`2 ${path}: prompt on the pasteboard`, async () => {
       await click('[data-review-copy-prompt]');
@@ -211,7 +214,7 @@ try {
     await click('[data-review-fab]');
     assert.equal(await title(), TYPO);
   });
-  await check('7 a review key in the address stays there and is not stored', async () => {
+  await check('7 a review key in the address stays there, is not stored and is not in the link', async () => {
     for (const param of ['review_key', 'humanfeedback-extension-key']) {
       await open(`${site.origin}/plain?${param}=secret`);
       await page('localStorage.clear()');
@@ -219,6 +222,9 @@ try {
       await editTitle();
       assert.equal(await page('location.search'), `?${param}=secret`);
       assert.equal(await page("localStorage.getItem('humanfeedback-extension').includes('secret')"), false);
+      await click('[data-review-share]');
+      assert.equal(await status('Link copied'), true);
+      assert.match((await send('pasteboard')).text, /\/plain#review=z/);
     }
   });
   await page('(localStorage.clear(), sessionStorage.clear())');
