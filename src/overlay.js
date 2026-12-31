@@ -611,7 +611,8 @@ export async function decodeShare(encoded, streams = {}) {
     let bytes = fromBase64Url(encoded.slice(1));
     if (encoded[0] === 'z') {
       if (typeof streams.DecompressionStream !== 'function') throw shareError('invalid_payload');
-      bytes = await pipeThrough(new streams.DecompressionStream('deflate-raw'), bytes, MAX_JSON);
+      // In a Firefox content script the page's stream refuses a buffer the script made, but takes one from a Blob.
+      bytes = await pipeThrough(new streams.DecompressionStream('deflate-raw'), await new Blob([bytes]).arrayBuffer(), MAX_JSON);
     } else if (bytes.length > MAX_JSON) {
       throw shareError('too_large');
     }
