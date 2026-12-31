@@ -3,7 +3,7 @@
 // (see src/worker), which opens a GitHub issue, or travel in a share link that needs no server.
 
 export const STORAGE_KEY = 'review-overlay';
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 const TELEMETRY_ORIGIN = 'https://humanfeedback.dev';
 export const EDITABLE = 'h1,h2,h3,h4,h5,p,li,dt,dd,summary,blockquote,figcaption,th,td,a,button,label';
 // Elements that take a note instead of a text edit.
@@ -455,6 +455,228 @@ export const MESSAGES = {
     'error.not_found': 'Serviço de revisão não encontrado.',
     'error.share_unavailable': 'O compartilhamento não está ativado neste site.',
     'error.share_not_found': 'Este link compartilhado expirou ou não existe.',
+  },
+  ja: {
+    'fab.label': 'レビュー',
+    'fab.label_count': 'レビュー · {n}',
+    'fab.label_close': 'レビューを閉じる',
+    'fab.label_close_count': 'レビューを閉じる · {n}',
+    'panel.title': 'テキストのレビュー',
+    'panel.reviewer': 'お名前（任意）',
+    'panel.anonymous': '匿名',
+    'panel.hint': '変更したいテキストをクリックしてください',
+    'panel.hint_touch': '変更したいテキストをタップしてください',
+    'panel.empty': '未送信の変更はありません。',
+    'panel.note_suffix': '（メモ）',
+    'panel.delete': '削除',
+    'panel.note': 'ページへのメモ',
+    'panel.note_add': 'メモを追加',
+    'bar.send': '送信',
+    'bar.resume': '送信を再開',
+    'bar.share': 'レビューを共有',
+    'panel.collapse': 'パネルを折りたたむ',
+    'panel.expand': 'パネルを広げる',
+    'edit.note_title': '画像へのメモ',
+    'edit.note_comment': 'どのように変更しますか？（必須）',
+    'edit.comment_required': 'このメモを保存するにはコメントを入力してください。',
+    'edit.too_long': 'テキストが長すぎて保存できません（最大{max}文字）。短くしてください。',
+    'share.text': 'このページの変更案です。リンクを開くと確認できます。',
+    'status.share_sent': 'レビューを共有しました。変更はこの端末に保存されたままです。',
+    'status.share_copied': 'リンクをコピーしました。開発担当者へのメッセージに貼り付けてください。',
+    'status.link_long': 'リンクが長いため、アプリによっては途中で切れることがあります。「ファイルをダウンロード」のほうが確実です。',
+    'panel.download': 'ファイルをダウンロード',
+    'panel.clear': 'すべて消去',
+    'panel.clear_confirm': 'もう一度押すとすべて消去します',
+    'panel.stale': 'このページに見つかりません',
+    'panel.share': '共有リンクをコピー',
+    'panel.copy_prompt': 'AI用プロンプトをコピー',
+    'marker.label': '変更{n}：開く',
+    'edit.title': 'テキストを編集',
+    'edit.original': '元のテキスト',
+    'edit.comment': 'コメント（任意）',
+    'edit.save': '保存',
+    'edit.cancel': 'キャンセル',
+    'edit.delete': '変更を削除',
+    'edit.open_link': 'リンクを開く',
+    'status.nothing': '送信する変更はありません。',
+    'status.no_endpoint': '送信先が設定されていません。「ファイルをダウンロード」を使ってください。',
+    'status.sending': '送信中…',
+    'status.sent': 'ありがとうございます。変更を送信しました。参照番号：',
+    'status.sent_plain': 'ありがとうございます。変更を送信しました。',
+    'status.sent_many': 'ありがとうございます。{n}件の変更をすべて送信しました。参照番号：',
+    'status.progress': '送信中… {total}件中{done}件の変更を送信しました。完了するまでこのページを開いたままにしてください。',
+    'status.retrying': 'サーバーが応答しませんでした。まもなく再試行します…',
+    'status.send_busy': 'このレビューは別のタブから送信中です。',
+    'notice.incomplete': '送信が完了していません。{total}件中{done}件の変更を送信しました。残りの{left}件は、送信されるまでこの端末にしかありません。「送信を再開」を押すか、レビューパネルの「ファイルをダウンロード」または「AI用プロンプトをコピー」で控えを残してください。',
+    'status.prompt_copied': 'プロンプトをコピーしました。',
+    'status.copy_manual': '選択されているテキストをコピーしてください。',
+    'status.link_copied': 'リンクをコピーしました：',
+    'status.shared_loaded': '共有リンクから変更を{n}件読み込みました。ページには現在、公開中のテキストではなく変更案が表示されています。',
+    'status.shared_closed': '共有リンクから変更を{n}件読み込みました。レビューは閉じています。ページには現在、変更案ではなく公開中のテキストが表示されています。',
+    'error.send_failed': '送信できませんでした。',
+    'error.timeout': 'サーバーの応答に時間がかかりすぎました。もう一度お試しください。',
+    'error.network': 'サーバーに接続できません。接続を確認して、もう一度お試しください。',
+    'error.webhook_failed': 'レビューを届けられませんでした。しばらくしてからもう一度お試しください。',
+    'error.shared_too_many': 'この共有レビューを読み込むと変更が合計300件を超えるため、何も読み込みませんでした。',
+    'error.origin_not_allowed': 'このページからはレビューを送信できません。',
+    'error.invalid_key': 'このリンクではレビューを送信できません。新しいレビュー用リンクを依頼してください。変更はこの端末に保存されています。',
+    'error.too_large': '送信データが大きすぎます。',
+    'error.invalid_format': '形式が正しくありません。',
+    'error.invalid_payload': 'データが正しくありません。',
+    'error.too_many_revisions': '一度に送信する変更が多すぎます。',
+    'error.upstream_failed': '送信できませんでした。しばらくしてからもう一度お試しください。',
+    'error.misconfigured': 'レビューサービスが設定されていません。',
+    'error.not_found': 'レビューサービスが見つかりません。',
+    'error.share_unavailable': 'このサイトでは共有が有効になっていません。',
+    'error.share_not_found': 'この共有リンクは期限切れか、存在しません。',
+  },
+  ko: {
+    'fab.label': '검토',
+    'fab.label_count': '검토 · {n}',
+    'fab.label_close': '검토 닫기',
+    'fab.label_close_count': '검토 닫기 · {n}',
+    'panel.title': '텍스트 검토',
+    'panel.reviewer': '이름(선택 사항)',
+    'panel.anonymous': '익명',
+    'panel.hint': '바꾸고 싶은 텍스트를 클릭하세요',
+    'panel.hint_touch': '바꾸고 싶은 텍스트를 탭하세요',
+    'panel.empty': '대기 중인 변경 사항이 없습니다.',
+    'panel.note_suffix': ' (메모)',
+    'panel.delete': '삭제',
+    'panel.note': '페이지 메모',
+    'panel.note_add': '메모 추가',
+    'bar.send': '보내기',
+    'bar.resume': '보내기 재개',
+    'bar.share': '검토 공유',
+    'panel.collapse': '패널 접기',
+    'panel.expand': '패널 펼치기',
+    'edit.note_title': '이미지 메모',
+    'edit.note_comment': '무엇을 바꿔야 하나요? (필수)',
+    'edit.comment_required': '이 메모를 저장하려면 의견을 입력하세요.',
+    'edit.too_long': '텍스트가 너무 길어 저장할 수 없습니다(최대 {max}자). 줄여 주세요.',
+    'share.text': '이 페이지의 변경 제안입니다. 링크를 열면 볼 수 있습니다.',
+    'status.share_sent': '검토를 공유했습니다. 변경 사항은 이 기기에 그대로 저장되어 있습니다.',
+    'status.share_copied': '링크를 복사했습니다. 개발자에게 보내는 메시지에 붙여 넣으세요.',
+    'status.link_long': '링크가 길어 일부 앱에서 잘릴 수 있습니다. "파일 다운로드"가 더 안전합니다.',
+    'panel.download': '파일 다운로드',
+    'panel.clear': '모두 지우기',
+    'panel.clear_confirm': '한 번 더 누르면 모두 지워집니다',
+    'panel.stale': '이 페이지에서 찾을 수 없음',
+    'panel.share': '공유 링크 복사',
+    'panel.copy_prompt': '에이전트용 프롬프트 복사',
+    'marker.label': '변경 {n}: 열기',
+    'edit.title': '텍스트 편집',
+    'edit.original': '원래 텍스트',
+    'edit.comment': '의견(선택 사항)',
+    'edit.save': '저장',
+    'edit.cancel': '취소',
+    'edit.delete': '변경 삭제',
+    'edit.open_link': '링크 열기',
+    'status.nothing': '보낼 변경 사항이 없습니다.',
+    'status.no_endpoint': '엔드포인트가 설정되지 않았습니다. "파일 다운로드"를 사용하세요.',
+    'status.sending': '보내는 중…',
+    'status.sent': '감사합니다. 변경 사항을 보냈습니다. 참조: ',
+    'status.sent_plain': '감사합니다. 변경 사항을 보냈습니다.',
+    'status.sent_many': '감사합니다. 변경 사항 {n}개를 모두 보냈습니다. 참조: ',
+    'status.progress': '보내는 중… 변경 사항 {total}개 중 {done}개를 보냈습니다. 끝날 때까지 이 페이지를 열어 두세요.',
+    'status.retrying': '서버가 응답하지 않았습니다. 잠시 후 다시 시도합니다…',
+    'status.send_busy': '이 검토는 이미 다른 탭에서 보내는 중입니다.',
+    'notice.incomplete': '보내기가 끝나지 않았습니다. 변경 사항 {total}개 중 {done}개를 보냈습니다. 나머지 {left}개는 보낼 때까지 이 기기에만 있습니다. "보내기 재개"를 누르거나, 검토 패널의 "파일 다운로드" 또는 "에이전트용 프롬프트 복사"로 사본을 보관하세요.',
+    'status.prompt_copied': '프롬프트를 복사했습니다.',
+    'status.copy_manual': '선택된 텍스트를 복사하세요.',
+    'status.link_copied': '링크를 복사했습니다: ',
+    'status.shared_loaded': '공유 링크에서 변경 사항 {n}개를 불러왔습니다. 지금 페이지에는 게시된 텍스트가 아니라 제안된 텍스트가 표시됩니다.',
+    'status.shared_closed': '공유 링크에서 변경 사항 {n}개를 불러왔습니다. 검토가 닫혀 있어 지금 페이지에는 제안된 텍스트가 아니라 게시된 텍스트가 표시됩니다.',
+    'error.send_failed': '보내지 못했습니다.',
+    'error.timeout': '서버 응답이 너무 오래 걸렸습니다. 다시 시도하세요.',
+    'error.network': '서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.',
+    'error.webhook_failed': '검토를 전달하지 못했습니다. 나중에 다시 시도하세요.',
+    'error.shared_too_many': '이 공유 검토를 불러오면 변경 사항이 총 300개를 넘으므로 아무것도 불러오지 않았습니다.',
+    'error.origin_not_allowed': '이 페이지에서는 검토를 보낼 수 없습니다.',
+    'error.invalid_key': '이 링크로는 검토를 보낼 수 없습니다. 새 검토 링크를 요청하세요. 변경 사항은 이 기기에 저장되어 있습니다.',
+    'error.too_large': '보내는 데이터가 너무 큽니다.',
+    'error.invalid_format': '형식이 올바르지 않습니다.',
+    'error.invalid_payload': '데이터가 올바르지 않습니다.',
+    'error.too_many_revisions': '한 번에 보내는 변경 사항이 너무 많습니다.',
+    'error.upstream_failed': '보내지 못했습니다. 나중에 다시 시도하세요.',
+    'error.misconfigured': '검토 서비스가 설정되지 않았습니다.',
+    'error.not_found': '검토 서비스를 찾을 수 없습니다.',
+    'error.share_unavailable': '이 사이트에서는 공유가 활성화되어 있지 않습니다.',
+    'error.share_not_found': '이 공유 링크는 만료되었거나 존재하지 않습니다.',
+  },
+  ar: {
+    'fab.label': 'مراجعة',
+    'fab.label_count': 'مراجعة · {n}',
+    'fab.label_close': 'إغلاق المراجعة',
+    'fab.label_close_count': 'إغلاق المراجعة · {n}',
+    'panel.title': 'مراجعة النصوص',
+    'panel.reviewer': 'اسمك (اختياري)',
+    'panel.anonymous': 'مجهول',
+    'panel.hint': 'انقر على أي نص لتعديله',
+    'panel.hint_touch': 'المس أي نص لتعديله',
+    'panel.empty': 'لا توجد تعديلات معلّقة.',
+    'panel.note_suffix': ' (ملاحظة)',
+    'panel.delete': 'حذف',
+    'panel.note': 'ملاحظة على الصفحة',
+    'panel.note_add': 'إضافة ملاحظة',
+    'bar.send': 'إرسال',
+    'bar.resume': 'استئناف الإرسال',
+    'bar.share': 'مشاركة المراجعة',
+    'panel.collapse': 'طي اللوحة',
+    'panel.expand': 'توسيع اللوحة',
+    'edit.note_title': 'ملاحظة على الصورة',
+    'edit.note_comment': 'ما الذي يجب تغييره؟ (مطلوب)',
+    'edit.comment_required': 'أضف تعليقًا لحفظ هذه الملاحظة.',
+    'edit.too_long': 'النص أطول من أن يُحفظ (الحد الأقصى لعدد الأحرف: {max}). اختصره.',
+    'share.text': 'تعديلات مقترحة لهذه الصفحة. افتح الرابط للاطلاع عليها.',
+    'status.share_sent': 'تمت مشاركة المراجعة. تبقى تعديلاتك محفوظة على هذا الجهاز.',
+    'status.share_copied': 'تم نسخ الرابط. ألصقه في رسالة إلى مطوّر الموقع.',
+    'status.link_long': 'الرابط طويل وقد تقتطعه بعض التطبيقات. «تنزيل الملف» خيار أكثر أمانًا.',
+    'panel.download': 'تنزيل الملف',
+    'panel.clear': 'مسح الكل',
+    'panel.clear_confirm': 'اضغط مرة أخرى لمسح الكل',
+    'panel.stale': 'غير موجود في هذه الصفحة',
+    'panel.share': 'نسخ رابط المشاركة',
+    'panel.copy_prompt': 'نسخ البرومبت للوكيل',
+    'marker.label': 'التعديل {n}: فتح',
+    'edit.title': 'تعديل النص',
+    'edit.original': 'النص الأصلي',
+    'edit.comment': 'تعليق (اختياري)',
+    'edit.save': 'حفظ',
+    'edit.cancel': 'إلغاء',
+    'edit.delete': 'حذف التعديل',
+    'edit.open_link': 'فتح الرابط',
+    'status.nothing': 'لا توجد تعديلات لإرسالها.',
+    'status.no_endpoint': 'لم يتم إعداد نقطة الاستقبال: استخدم «تنزيل الملف».',
+    'status.sending': 'جارٍ الإرسال…',
+    'status.sent': 'شكرًا لك، تم إرسال تعديلاتك. المرجع: ',
+    'status.sent_plain': 'شكرًا لك، تم إرسال تعديلاتك.',
+    'status.sent_many': 'شكرًا لك، تم إرسال كل التعديلات ({n}). المراجع: ',
+    'status.progress': 'جارٍ الإرسال… التعديلات المرسلة: {done} من أصل {total}. أبقِ هذه الصفحة مفتوحة حتى يكتمل الإرسال.',
+    'status.retrying': 'لم يستجب الخادم، ستُعاد المحاولة بعد لحظات…',
+    'status.send_busy': 'يجري إرسال هذه المراجعة بالفعل من علامة تبويب أخرى.',
+    'notice.incomplete': 'لم يكتمل الإرسال. التعديلات المرسلة: {done} من أصل {total}. التعديلات المتبقية ({left}) موجودة على هذا الجهاز فقط إلى أن تُرسل. اضغط «استئناف الإرسال»، أو احتفظ بنسخة عبر «تنزيل الملف» أو «نسخ البرومبت للوكيل» في لوحة المراجعة.',
+    'status.prompt_copied': 'تم نسخ البرومبت.',
+    'status.copy_manual': 'انسخ النص المحدد.',
+    'status.link_copied': 'تم نسخ الرابط: ',
+    'status.shared_loaded': 'التعديلات المحمّلة من الرابط المشترك: {n}. تعرض الصفحة الآن النص المقترح، لا النص المنشور.',
+    'status.shared_closed': 'التعديلات المحمّلة من الرابط المشترك: {n}. المراجعة مغلقة: تعرض الصفحة الآن النص المنشور، لا النص المقترح.',
+    'error.send_failed': 'تعذّر الإرسال.',
+    'error.timeout': 'استغرق الخادم وقتًا طويلًا للرد. حاول مرة أخرى.',
+    'error.network': 'لا يوجد اتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.',
+    'error.webhook_failed': 'تعذّر تسليم المراجعة. حاول مرة أخرى لاحقًا.',
+    'error.shared_too_many': 'مع هذه المراجعة المشتركة سيتجاوز مجموع التعديلات 300، لذلك لم يُحمّل أي شيء.',
+    'error.origin_not_allowed': 'لا يُسمح لهذه الصفحة بإرسال المراجعات.',
+    'error.invalid_key': 'لا يمكن إرسال المراجعة بهذا الرابط. اطلب رابط مراجعة جديدًا. تعديلاتك محفوظة على هذا الجهاز.',
+    'error.too_large': 'حجم البيانات المرسلة كبير جدًا.',
+    'error.invalid_format': 'تنسيق غير صالح.',
+    'error.invalid_payload': 'بيانات غير صالحة.',
+    'error.too_many_revisions': 'عدد التعديلات في الإرسال الواحد كبير جدًا.',
+    'error.upstream_failed': 'تعذّر الإرسال، حاول مرة أخرى لاحقًا.',
+    'error.misconfigured': 'لم يتم إعداد خدمة المراجعة.',
+    'error.not_found': 'خدمة المراجعة غير موجودة.',
+    'error.share_unavailable': 'المشاركة غير مفعّلة في هذا الموقع.',
+    'error.share_not_found': 'انتهت صلاحية هذا الرابط المشترك أو أنه غير موجود.',
   },
 };
 
@@ -1114,7 +1336,7 @@ label { display: grid; gap: 4px; font-size: 13px; }
   border: 1px solid ${V.line}; border-radius: ${V.radius}; font-size: 13px; overflow-wrap: anywhere; }
 [data-review-status]:empty { display: none; }
 [data-review-notice] { max-width: min(416px, calc(100vw - 32px)); margin: 0; padding: 8px 12px; background: ${V.bg};
-  border: 1px solid ${V.line}; border-left: 4px solid ${V.accent}; border-radius: ${V.radius}; font-size: 13px; overflow-wrap: anywhere; }
+  border: 1px solid ${V.line}; border-inline-start: 4px solid ${V.accent}; border-radius: ${V.radius}; font-size: 13px; overflow-wrap: anywhere; }
 [data-review-status] progress { display: block; width: 100%; margin-top: 6px; accent-color: ${V.accent}; }
 a { color: ${V.accent}; }
 [data-review-status] a { color: inherit; }
@@ -1141,7 +1363,7 @@ button[data-review-collapse][aria-expanded="false"]::before { transform: transla
 [data-review-group] { border-top: 1px solid ${V.line}; padding-top: 8px; }
 [data-review-group] > strong { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
 [data-review-item] { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
-button[data-review-open] { flex: 1; min-width: 0; padding: 4px 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+button[data-review-open] { flex: 1; min-width: 0; padding: 4px 0; border: 0; text-align: start; overflow-wrap: anywhere; }
 button[data-review-stale] { opacity: 0.65; font-style: italic; }
 
 [data-review-edit-panel] { position: fixed; z-index: 820; width: min(352px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
@@ -1217,6 +1439,10 @@ function setEditable(el, on) {
   el.setAttribute('contenteditable', 'plaintext-only');
   if (el.getAttribute('contenteditable') !== 'plaintext-only') el.setAttribute('contenteditable', 'true');
 }
+
+// Enter and Escape that confirm or drop a Japanese, Chinese or Korean composition belong to the input
+// method. Safari reports the confirming Enter after the composition has ended, as key code 229.
+const isComposing = (event) => event.isComposing || event.keyCode === 229;
 
 const ENTER_SAVES = /^(H[1-5]|BUTTON|A|SUMMARY|LABEL|TH|DT|DD)$/;
 
@@ -1335,8 +1561,8 @@ function openEditPanel(ctx, el) {
   panel.setAttribute('aria-label', cfg.tr(media ? 'edit.note_title' : 'edit.title'));
   panel.innerHTML = `
     ${media
-    ? '<p data-review-media></p>'
-    : `<details><summary>${escapeHtml(cfg.tr('edit.original'))}</summary><p data-review-orig></p></details>`}
+    ? '<p data-review-media dir="auto"></p>'
+    : `<details><summary>${escapeHtml(cfg.tr('edit.original'))}</summary><p data-review-orig dir="auto"></p></details>`}
     <label>${escapeHtml(cfg.tr(media ? 'edit.note_comment' : 'edit.comment'))}<textarea data-review-comment rows="2" maxlength="${FIELD_MAX.comment}"></textarea></label>
     <p data-review-edit-status role="alert" hidden></p>
     <div data-review-panel-actions>
@@ -1391,6 +1617,7 @@ function openEditPanel(ctx, el) {
     back();
   };
   const onKey = (event) => {
+    if (isComposing(event)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       cancel();
@@ -1426,7 +1653,7 @@ function openEditPanel(ctx, el) {
     try { link.click(); } finally { ctx.followLink = false; }
   });
   panel.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+    if (event.key === 'Escape' && !isComposing(event)) { event.preventDefault(); cancel(); }
   });
   root.appendChild(panel);
   if (media) {
@@ -1523,13 +1750,13 @@ function renderList(ctx) {
     const label = `${prefix}${escapeHtml((rev.proposed || rev.comment || '').slice(0, 60))}${rev.selector ? '' : escapeHtml(cfg.tr('panel.note_suffix'))}`;
     return `
         <div data-review-item>
-          <button type="button" data-review-quiet data-review-open="${escapeHtml(rev.id)}"${stale ? ' data-review-stale' : ''}>${numberOf(state, rev)}. ${label}${stale ? escapeHtml(` (${cfg.tr('panel.stale')})`) : ''}</button>
+          <button type="button" data-review-quiet dir="auto" data-review-open="${escapeHtml(rev.id)}"${stale ? ' data-review-stale' : ''}>${numberOf(state, rev)}. ${label}${stale ? escapeHtml(` (${cfg.tr('panel.stale')})`) : ''}</button>
           <button type="button" data-review-quiet data-review-del="${escapeHtml(rev.id)}">${escapeHtml(cfg.tr('panel.delete'))}</button>
         </div>`;
   };
   box.innerHTML = state.revisions.length
     ? [...groups.entries()].map(([path, revs]) => `
-    <div data-review-group><strong><a href="${escapeHtml(path)}">${escapeHtml(path)}</a></strong>${revs.map(row).join('')}
+    <div data-review-group><strong><a dir="ltr" href="${escapeHtml(path)}">${escapeHtml(path)}</a></strong>${revs.map(row).join('')}
     </div>`).join('')
     : `<p>${escapeHtml(cfg.tr('panel.empty'))}</p>`;
 }
@@ -1543,8 +1770,10 @@ function positionMarkers(ctx) {
   for (const { button, el } of ctx.markerItems) {
     const rect = el.getBoundingClientRect();
     const size = button.offsetWidth || 22;
-    // 12px from the right edge: the 10px touch hit area around the badge must not widen the page on phones.
-    const left = Math.min(Math.max(rect.right - size / 2, 2), viewport - size - 12);
+    // 12px from the edge: the 10px touch hit area around the badge must not widen the page on phones.
+    // On the corner where the text ends, so the badge does not cover its first letters.
+    const rtl = win.getComputedStyle(el).direction === 'rtl';
+    const left = rtl ? Math.max(rect.left - size / 2, 12) : Math.min(Math.max(rect.right - size / 2, 2), viewport - size - 12);
     button.style.left = `${left - origin.left}px`;
     button.style.top = `${rect.top - size / 2 - origin.top}px`;
   }
@@ -1625,6 +1854,7 @@ async function copyOrFallback(ctx, text, onCopied) {
   area.setAttribute('data-review-copy-fallback', '');
   area.setAttribute('aria-label', ctx.cfg.tr('status.copy_manual'));
   area.readOnly = true;
+  area.dir = 'auto';
   area.rows = 6;
   area.value = text;
   (panel?.querySelector('[data-review-scroll]') ?? panel ?? ctx.bar).append(area); // Share with review mode off has no panel
@@ -2072,6 +2302,8 @@ export function initReview(doc, win = doc.defaultView ?? globalThis.window, opti
   const host = doc.createElement('div');
   host.setAttribute('data-review-ui', '');
   host.setAttribute('data-review-host', '');
+  // English with custom `messages` may be any language: its direction then stays the page's.
+  if (lang !== 'en' || !options.messages) { host.lang = lang; host.dir = lang === 'ar' ? 'rtl' : 'ltr'; }
   const root = host.attachShadow({ mode: 'open' });
   const removeShadowStyles = adoptStyles(doc, win, root, STYLES, root);
   const dock = doc.createElement('div');

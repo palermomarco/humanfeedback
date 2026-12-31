@@ -552,6 +552,8 @@ describe('worker fetch handler', () => {
     expect(title('de')).toContain('— 04.07.2026 (');
     expect(title('fr')).toContain('— 04/07/2026 (');
     expect(title('en')).toContain('— 2026-07-04 (');
+    expect(title('ja')).toContain('— 2026/07/04 (');
+    expect(title('ar')).toContain('— 04/07/2026 (');
   });
 
   it('ISSUE_LANG selects any built-in language', async () => {

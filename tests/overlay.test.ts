@@ -196,12 +196,13 @@ describe('review overlay', () => {
 
   it('every language defines the same keys with the same placeholders', () => {
     const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
-    expect(Object.keys(MESSAGES)).toEqual(['en', 'it', 'es', 'fr', 'de', 'pt']);
+    expect(Object.keys(MESSAGES)).toEqual(['en', 'it', 'es', 'fr', 'de', 'pt', 'ja', 'ko', 'ar']);
     for (const [lang, messages] of Object.entries(MESSAGES) as [string, Record<string, string>][]) {
       expect(Object.keys(messages).sort(), lang).toEqual(Object.keys(MESSAGES.en).sort());
       for (const [key, text] of Object.entries(MESSAGES.en)) {
         expect(placeholders(messages[key]), `${lang} ${key}`).toEqual(placeholders(text));
-        expect(/\s$/.test(messages[key]), `${lang} ${key} trailing space`).toBe(/\s$/.test(text));
+        // The full-width colon of Japanese carries its own space.
+        expect(/[\s：]$/.test(messages[key]), `${lang} ${key} trailing space`).toBe(/\s$/.test(text));
       }
     }
   });
@@ -219,6 +220,7 @@ describe('review overlay', () => {
     expect(resolveLang('', 'nl')).toBe('en');
     expect(resolveLang('', 'pt-BR')).toBe('pt');
     expect(resolveLang('', 'de-AT')).toBe('de');
+    expect(resolveLang('', 'ar-SA')).toBe('ar');
     expect(resolveLang(undefined, '')).toBe('en');
   });
 });
@@ -867,6 +869,15 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
     expect(parseFloat(m2.style.left) + 22 + 10).toBeLessThanOrEqual(window.innerWidth);
   });
 
+  it('puts the badge of right-to-left text on the left, away from its first letters', () => {
+    seed([rev()]);
+    initReview(document, window);
+    q('#p1').style.direction = 'rtl';
+    q('#p1').getBoundingClientRect = () => ({ left: 100, right: 300, top: 50, bottom: 80, width: 200, height: 30, x: 100, y: 50, toJSON() {} }) as DOMRect;
+    enterReview();
+    expect(q('[data-review-marker]').style.left).toBe('89px');
+  });
+
   it('repositions markers when the document resizes', () => {
     const observers: Array<() => void> = [];
     (window as any).ResizeObserver = class {
@@ -1498,6 +1509,38 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       expect(key(a, 'Enter').defaultPrevented).toBe(false);
       enterReview(); // review mode off
       expect(key(a, 'Enter').defaultPrevented).toBe(false);
+    });
+
+    it('Enter and Escape that end a Japanese or Korean composition do not end the edit', () => {
+      document.body.innerHTML = `<main><a id="l" href="/x">Link text</a></main>`;
+      seed();
+      initReview(document, window);
+      enterReview();
+      const a = q('#l');
+      click(a);
+      typeInto(a, '編集');
+      const press = (target: Element, init: KeyboardEventInit) =>
+        target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, composed: true, ...init }));
+      press(a, { key: 'Enter', isComposing: true });
+      press(a, { key: 'Enter', keyCode: 229 }); // Safari
+      press(a, { key: 'Escape', isComposing: true });
+      press(q('[data-review-comment]'), { key: 'Escape', isComposing: true });
+      expect(q('[data-review-edit-panel]')).not.toBeNull();
+      expect(a.textContent).toBe('編集');
+      expect(readStore(localStorage).revisions).toHaveLength(0);
+      press(a, { key: 'Enter' });
+      expect(readStore(localStorage).revisions[0].proposed).toBe('編集');
+    });
+
+    it('the overlay has its own language and direction, whatever the page has', () => {
+      const host = () => document.querySelector<HTMLElement>('[data-review-host]')!;
+      initReview(document, window, { lang: 'ar' });
+      expect([host().lang, host().dir]).toEqual(['ar', 'rtl']);
+      initReview(document, window, { lang: 'it' });
+      expect([host().lang, host().dir]).toEqual(['it', 'ltr']);
+      // Custom strings in a language that is not built in: the page decides.
+      initReview(document, window, { lang: 'he', messages: { 'fab.label': 'סקירה' } });
+      expect([host().lang, host().dir]).toEqual(['', '']);
     });
 
     it('item 3: the handler is also removed by cancel and delete', () => {
