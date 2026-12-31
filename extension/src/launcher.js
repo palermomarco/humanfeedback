@@ -57,7 +57,10 @@ function extensionMessages(lang, saves) {
     'status.link_copied': `${needs} ${own['status.link_copied']}`, // the link follows
     'status.copy_manual': `${own['status.copy_manual']} ${manual}`, // no clipboard, as on every http:// page
     'status.no_endpoint': shortLink,
-    ...(saves ? {} : { 'status.shared_loaded': `${own['status.shared_loaded']} ${noStorage}` }), // it takes the place of the warning
+    ...(saves ? {} : { // these take the place of the warning
+      'status.shared_loaded': `${own['status.shared_loaded']} ${noStorage}`,
+      'status.share_sent': `${needs} ${noStorage}`, // the overlay's own says that the changes stay saved
+    }),
   };
 }
 
@@ -83,7 +86,8 @@ const find = (name) => host.shadowRoot.querySelector(`[data-review-${name}]`);
 const watcher = new MutationObserver(() => {
   const own = pageButton();
   if (!own) {
-    if (!host.isConnected) close(); // the page dropped the overlay: stop catching clicks
+    if (host.isConnected) watch(); // maybe in a new <body>
+    else close(); // the page dropped the overlay: stop catching clicks
     return;
   }
   // Not isOn(): the page's overlay sets the same class, and can open by itself.
@@ -99,11 +103,27 @@ const watcher = new MutationObserver(() => {
   if (open) own.click();
 });
 
+// The page can add its overlay, drop ours or replace its <body>.
+function watch() {
+  for (const node of [document.documentElement, document.body]) watcher.observe(node, { childList: true });
+}
+
 function close() {
   watcher.disconnect();
   stop?.();
+  if (stop) restoreUnmarked();
   stop = host = null;
   forgetTexts();
+}
+
+// The page's overlay takes the mark off a text of ours that its own change does not expect, and stop() restores marked texts only.
+function restoreUnmarked() {
+  let storage = null;
+  try { storage = localStorage; } catch { /* blocked: the page's overlay has no saved changes either */ }
+  for (const rev of readStore(storage, EXTENSION_KEY).revisions) {
+    const el = rev.path === win_path(document) ? resolveTarget(document, rev) : null;
+    if (el && textOf(el) === normalize(rev.proposed)) restoreOriginal(el);
+  }
 }
 
 // The page may change its texts before the review opens again.
@@ -129,7 +149,6 @@ function toggle() {
   stop = initReview(document, window, {
     endpoint: '',
     telemetry: 'off',
-    keyParam: `${EXTENSION_KEY}-key`, // a `review_key` in the address is not for the extension
     storageKey: EXTENSION_KEY,
     lang,
     messages: extensionMessages(lang, saves),
@@ -138,7 +157,7 @@ function toggle() {
   if (find('fab').getAttribute('aria-expanded') === 'false') find('fab').click();
   if (!saves) find('status').textContent = EXTENSION_TEXT[lang].noStorage;
   find('fab').addEventListener('click', () => { if (!isOn()) forgetTexts(); });
-  for (const node of [document.documentElement, document.body]) watcher.observe(node, { childList: true }); // the page can replace its <body>
+  watch();
 }
 
 globalThis.humanfeedbackToggle = toggle;
