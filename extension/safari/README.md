@@ -71,7 +71,7 @@ Newer versions of Safari can also load `extension/dist/safari` without the app: 
 
 ### What was tested
 
-On macOS 14.4.1, 31 December 2026, version 0.1.0, with the shared extension files of commit `3244bb7` (humanfeedback 0.5.0). "Passed" is always `check.mjs`.
+On macOS 14.4.1, 31 December 2026, version 0.1.0, with the shared extension files of commit `c08dadd`. "Passed" is always `check.mjs`.
 
 | Check | WebKit 17.4.1 (the system's) | WebKit 26.5 (Playwright's build) | Safari |
 |---|---|---|---|
@@ -84,12 +84,15 @@ On macOS 14.4.1, 31 December 2026, version 0.1.0, with the shared extension file
 | 5. Second and third click | passed | passed | not tested |
 | 5. Closed and opened with the overlay's own button: the text of the page as it is now | passed | passed | not tested |
 | 5. The page replaces its `<body>`: the extension stops, the button starts it again | passed | passed | not tested |
+| 5. The page moves the overlay to a new `<body>`, and drops it there later | passed | passed | not tested |
 | 6. `/own` | passed | passed | not tested |
 | 6. The page's own overlay starts after the extension's: only the page's stays | passed | passed | not tested |
 | 6. The same with a saved change: it is downloaded as a file first | passed | passed | not tested |
 | 6. The same with the extension's review closed, and the page's overlay opens by itself | passed | passed | not tested |
 | 6. The same, and the page removes the extension's overlay at that moment | passed | passed | not tested |
+| 6. The page's own overlay has a change to the same text: that one is shown | passed | passed | not tested |
 | 7. `/blocked` | passed | passed | not tested |
+| 7. A review key in the address stays there and is not stored | passed | passed | not tested |
 | 8. `!` and its tooltip, on `about:blank` | passed | passed | not tested |
 | 9. No request to any host at the first start of the extension, and none after the page has loaded, on `/plain` and `/strict` | passed | passed | not tested |
 
@@ -97,7 +100,7 @@ Check 2, refused: the copy button is pressed by a script and not by a user, whic
 
 Check 9 sees what the page and the extension's background page load, `fetch` or send with `sendBeacon`, to any host; the run proves that with a request from each. It does not see WebSocket connections. The downloaded file has a `blob:` address in the page's memory and is not counted.
 
-The app, built from the same commit with Xcode 15.4: signature, property lists, both architectures and the list of extension files checked, and its page rendered in all six languages. It was not opened again since the first build, which opened its window and registered the extension (`pluginkit`). The Spanish, French, German and Portuguese texts were not read by a native speaker. Not tested: whether it shows the right state once Safari knows the extension, and its button.
+The app, last built from commit `3244bb7` with Xcode 15.4, so before the newest changes to the shared files: signature, property lists, both architectures and the list of extension files checked, and its page rendered in all six languages. It was not opened again since the first build, which opened its window and registered the extension (`pluginkit`). The Spanish, French, German and Portuguese texts were not read by a native speaker. Not tested: whether it shows the right state once Safari knows the extension, and its button.
 
 ## How Safari behaves
 

@@ -167,6 +167,43 @@ describe('extension content script', () => {
     expect(title.textContent).toBe('Old title');
   });
 
+  it.each([
+    ['another id', (title: HTMLElement) => { title.id = 'renamed'; }],
+    ['another address', () => page.window.history.pushState(null, '', '/other')],
+    ['an empty storage', () => page.window.localStorage.removeItem('humanfeedback-extension')],
+  ])('leaves no text of ours when the page has its own change and %s', async (_name, change) => {
+    Object.assign(page.window.URL, { createObjectURL: () => 'blob:review', revokeObjectURL: () => {} });
+    page.window.HTMLAnchorElement.prototype.click = () => {};
+    page.window.sessionStorage.setItem('review-overlay:on', '1');
+    const theirs = { path: '/page', original: 'Old title', proposed: 'Title by the site', comment: '' };
+    const revisions = [{ ...theirs, id: 'a', selector: '#title' }, { ...theirs, id: 'b', selector: '#renamed' }, { ...theirs, id: 'c', selector: '#title', path: '/other' }];
+    page.window.localStorage.setItem('review-overlay', JSON.stringify({ revisions }));
+    page.click();
+    const title = page.doc.getElementById('title')!;
+    title.click();
+    title.textContent = 'New title';
+    page.ui('[data-review-save]')!.click();
+    change(title);
+    page.window.eval(`(() => { ${overlay.replace(/^export /gm, '')} })()`);
+    await vi.waitFor(() => expect(page.hosts()).toHaveLength(1));
+    expect(title.textContent).toBe('Title by the site');
+  });
+
+  it('leaves alone what the page puts in another element when it closes', () => {
+    page = open('<h1>Old title</h1><h1>Other</h1>');
+    page.click();
+    const [first, second] = page.doc.querySelectorAll('h1');
+    second.click();
+    page.ui('[data-review-cancel]')!.click();
+    first.click();
+    first.textContent = 'New title';
+    page.ui('[data-review-save]')!.click();
+    first.remove();
+    second.innerHTML = '<a href="/news">New title</a>';
+    page.click();
+    expect(second.innerHTML).toBe('<a href="/news">New title</a>');
+  });
+
   it('still stops when the page moves the overlay to a new body and drops it there', async () => {
     page.click();
     const body = page.doc.createElement('body');
@@ -205,11 +242,22 @@ describe('extension content script', () => {
     expect(page.window.localStorage.getItem('humanfeedback-extension')).toContain('New title');
   });
 
-  it.each([['review_key'], ['humanfeedback-extension-key']])('leaves a key in the address alone and does not store it (%s)', (param) => {
+  it.each([['review_key'], ['humanfeedback-extension-key']])('leaves a key in the address alone and does not store or share it (%s)', async (param) => {
     page = open(undefined, { url: `https://site.example/page?${param}=secret` });
     page.click();
     expect(page.window.location.search).toBe(`?${param}=secret`);
     expect(JSON.stringify({ ...page.window.localStorage })).not.toContain('secret');
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(page.window.navigator, 'clipboard', { value: { writeText } });
+    Object.assign(page.window, { TextEncoder });
+    const title = page.doc.getElementById('title')!;
+    title.click();
+    title.textContent = 'New title';
+    page.ui('[data-review-save]')!.click();
+    page.ui('[data-review-send]')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0][0]).toContain('#review=');
+    expect(writeText.mock.calls[0][0]).not.toContain('secret');
   });
 
   it('warns when the site cannot store anything', () => {

@@ -25,6 +25,9 @@ export function contentScript(source = read('..', 'src', 'overlay.js')) {
   overlay = replaceOnce(overlay, /^function findScript\(doc\) \{\n[\s\S]*?^\}\n/m, 'function findScript() { return null; }\n');
   // A key in the address is for the backend of the page's overlay: the extension has none, so it stays there and is not stored.
   overlay = replaceOnce(overlay, /captureKey\(win, state, cfg\.keyParam\)/, 'false');
+  // The page's overlay marks the texts it changed, and takes the mark off the ones it did not: each needs its own.
+  if (!overlay.includes("querySelectorAll('[data-review-edited]')")) throw new Error('src/overlay.js marks changed texts in another way');
+  overlay = overlay.replaceAll('data-review-edited', 'data-review-extension-edited');
   // The launcher forgets the published texts when it closes the overlay.
   overlay = replaceOnce(overlay, /^const originalHtml = /m, 'let originalHtml = ');
   // In a Firefox content script the page's stream refuses a buffer the script made, but takes one from a Blob.
