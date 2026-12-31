@@ -5,7 +5,7 @@
   "cannotRun": { "message": "humanfeedback kann auf dieser Seite nicht ausgeführt werden" },
   "consentTitle": { "message": "Bevor Sie beginnen" },
   "consentReads": { "message": "humanfeedback liest Texte und Bilder einer Seite erst, nachdem Sie auf dieser Seite auf die Schaltfläche der Erweiterung geklickt haben." },
-  "consentSaves": { "message": "Wenn Sie eine Änderung speichern, legt die Erweiterung in Ihrem Browser die Adresse und den Titel der Seite, den Originaltext, Ihren Textvorschlag, Ihre Kommentare und, falls angegeben, Ihren Namen ab. Diese Daten bleiben im Speicher der geprüften Website, den auch deren Skripte lesen können, bis Sie sie im Prüfbereich oder mit den Websitedaten löschen." },
+  "consentSaves": { "message": "Wenn Sie eine Änderung speichern, legt die Erweiterung in Ihrem Browser die Adresse und den Titel der Seite, den Originaltext, Ihren Textvorschlag und Ihre Kommentare ab. Wenn Sie Ihren Namen eingeben, speichert sie auch diesen. Diese Daten bleiben im Speicher der geprüften Website, den auch deren Skripte lesen können, bis Sie die Änderungen und den Namen im Prüfbereich oder die Websitedaten löschen." },
   "consentShares": { "message": "Sie verlassen Ihren Browser nur, wenn Sie sie kopieren, teilen oder die Datei herunterladen. Die Erweiterung sendet nichts an ihren Entwickler oder an andere." },
   "consentAgree": { "message": "Zustimmen und fortfahren" },
   "consentDecline": { "message": "Wenn Sie nicht zustimmen, schließen Sie diesen Tab. Die Erweiterung tut dann nichts." },

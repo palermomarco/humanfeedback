@@ -84,6 +84,18 @@ describe('extension content script', () => {
     expect(pressed).not.toHaveBeenCalled();
   });
 
+  it('finds its own overlay when the page has an element after the body', () => {
+    page.doc.documentElement.insertAdjacentHTML('beforeend', '<div data-review-host></div>');
+    page.click();
+    expect(page.isOn()).toBe(true);
+  });
+
+  it('stops when the page drops the overlay', async () => {
+    page.click();
+    page.hosts()[0].remove();
+    await vi.waitFor(() => expect(page.isOn()).toBe(false));
+  });
+
   it('gives way at once when the overlay of the page starts later', async () => {
     page.click();
     page.window.eval(`(() => { ${overlay.replace(/^export /gm, '')} })()`); // as the script tag does
@@ -92,6 +104,36 @@ describe('extension content script', () => {
     page.click();
     expect(page.hosts()).toHaveLength(1);
     expect(page.isOn()).toBe(false);
+  });
+
+  it.each([[true], [false]])('hands its changes over as a file when it gives way, review open: %s', async (open) => {
+    const saved: string[] = [];
+    Object.assign(page.window.URL, { createObjectURL: () => 'blob:review', revokeObjectURL: () => {} });
+    page.window.HTMLAnchorElement.prototype.click = function click() { saved.push(this.download); };
+    page.click();
+    const title = page.doc.getElementById('title')!;
+    title.click();
+    title.textContent = 'New title';
+    page.ui('[data-review-save]')!.click();
+    if (!open) page.ui('[data-review-fab]')!.click();
+    page.window.eval(`(() => { ${overlay.replace(/^export /gm, '')} })()`);
+    await vi.waitFor(() => expect(page.hosts()).toHaveLength(1));
+    expect(saved).toEqual([expect.stringMatching(/^review-.*\.json$/)]);
+    expect(page.isOn()).toBe(open);
+    expect(title.textContent).toBe('Old title');
+  });
+
+  it('takes the text of the page as it is at each start', () => {
+    page.click();
+    const title = page.doc.getElementById('title')!;
+    title.click();
+    page.click();
+    title.textContent = 'Updated by the site';
+    page.click();
+    title.click();
+    expect(page.ui('[data-review-orig]')!.textContent).toBe('Updated by the site');
+    page.click();
+    expect(title.textContent).toBe('Updated by the site');
   });
 
   it('keeps its changes away from the overlay of the page, which could send them', () => {
@@ -116,6 +158,16 @@ describe('extension content script', () => {
     Object.defineProperty(page.window, 'localStorage', { get() { throw new Error('blocked'); } });
     page.click();
     expect(page.isOn()).toBe(true);
+    expect(page.ui('[data-review-status]')!.textContent).toContain('or they are lost');
+  });
+
+  it('keeps that warning when a shared link is loaded', async () => {
+    const review = { reviewer: 'Anna', revisions: [{ id: 'a', path: '/page', selector: '#title', original: 'Old title', proposed: 'New title', comment: '', createdAt: '2026-01-01T00:00:00.000Z' }] };
+    page = open(undefined, { url: `https://site.example/page#review=p${btoa(JSON.stringify(review)).replace(/=+$/, '')}` });
+    Object.defineProperty(page.window, 'localStorage', { get() { throw new Error('blocked'); } });
+    Object.assign(page.window, { TextDecoder });
+    page.click();
+    await vi.waitFor(() => expect(page.doc.getElementById('title')!.textContent).toBe('New title'));
     expect(page.ui('[data-review-status]')!.textContent).toContain('or they are lost');
   });
 
@@ -209,6 +261,8 @@ describe('extension build', () => {
     ['an indented export', '  export const x = 1;\n'],
     ['a dynamic import', "const x = () => import('./x.js');\n"],
     ['a second start', 'initReview(document, window);\n'],
+    ['a second start with a space', 'initReview (document, window);\n'],
+    ['a dynamic import with a comment', "const x = () => import /* x */ ('./x.js');\n"],
   ])('stops at %s in the overlay', (_name, line) => {
     expect(() => contentScript(line + overlay)).toThrow();
   });

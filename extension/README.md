@@ -3,7 +3,7 @@
 Runs the humanfeedback overlay on any page after a click on the toolbar button: no script tag needed, and a strict Content-Security-Policy does not block it. Not published in any store yet.
 
 - **First click** starts the overlay in review mode. **Second click** removes it and shows the published page again. Saved changes stay in the browser, a text you are still editing does not.
-- If the page runs humanfeedback itself, the button opens and closes the page's own overlay. The two keep their changes apart, so changes made with the extension never reach the site's backend.
+- If the page runs humanfeedback itself, the button opens and closes the page's own overlay. The two keep their changes apart, so changes made with the extension never reach the site's backend. If the page's overlay starts while the extension's is running, the extension's closes and downloads its saved changes as a file, because the page's overlay does not show them.
 - In Chrome, the very first click opens a page that says what the extension reads and saves, and asks for agreement. The [Chrome Web Store](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/) wants this even though everything stays in the browser. Firefox and Safari do not show it.
 - A red `!` on the button means that the browser does not let extensions run on that page (browser pages, extension stores).
 
@@ -43,7 +43,7 @@ Rules for every change:
 
 - `content.js` runs in the extension's isolated world, never in the page's own.
 - Permissions are `activeTab` and `scripting`, plus `storage` in Chrome for one value: that the user agreed. No host permissions, no content script that runs by itself, no web accessible files.
-- No network request and no code from outside the package. The page's `data-review-*` settings are ignored, telemetry included.
+- No network request of its own and no code from outside the package. The page's `data-review-*` settings are ignored, telemetry included.
 - `src/overlay.js` is shared with the script tag. Change it only when the extension cannot work otherwise.
 - The version is in `manifest.base.json` and is the same for all browsers. It is separate from the npm version.
 

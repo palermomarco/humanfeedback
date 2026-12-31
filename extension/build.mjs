@@ -23,8 +23,10 @@ export function contentScript(source = read('..', 'src', 'overlay.js')) {
   overlay = replaceOnce(overlay, /^if \(typeof document !== 'undefined'\) \{\n[\s\S]*?^\}\n/m, '');
   // The page's data-review-* attributes (telemetry, endpoint, activation) are not instructions for the extension.
   overlay = replaceOnce(overlay, /^function findScript\(doc\) \{\n[\s\S]*?^\}\n/m, 'function findScript() { return null; }\n');
-  if (/\bimport\s*\(/.test(overlay)) throw new Error('src/overlay.js loads code with import()');
-  replaceOnce(overlay, /\binitReview\(/, ''); // its declaration: nothing else may start the overlay
+  // The launcher forgets the published texts when it closes the overlay.
+  overlay = replaceOnce(overlay, /^const originalHtml = /m, 'let originalHtml = ');
+  if (/\bimport\s*[(/]/.test(overlay)) throw new Error('src/overlay.js loads code with import()');
+  replaceOnce(overlay, /\binitReview\s*\(/, ''); // its declaration: nothing else may start the overlay
   const code = `(() => {
 'use strict';
 if (globalThis.humanfeedbackToggle) { globalThis.humanfeedbackToggle(); return; }

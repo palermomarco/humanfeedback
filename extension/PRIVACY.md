@@ -1,9 +1,10 @@
 # Privacy
 
-The humanfeedback browser extension collects nothing and sends nothing. It makes no network request, has no account and no telemetry.
+The humanfeedback browser extension collects nothing and sends nothing. It makes no network request of its own, has no account and no telemetry.
 
 - It runs only on the page you are looking at, and only after you click its button.
 - In Chrome, the extension also remembers in its own storage that you agreed to this before the first use.
-- Your changes are saved in your browser, in the storage of the site you are reviewing (`localStorage`). They stay there until you clear them in the review panel or clear the site's data. The site's own scripts can read that storage.
+- Your changes are saved in your browser, in the storage of the site you are reviewing (`localStorage`). Your name is saved there too, as you type it, if you enter it. All this stays there until you clear the changes and the name in the review panel, or clear the site's data. The site's own scripts can read that storage.
 - Changes leave your browser only when you copy the prompt, copy or share a link, or download the file. A share link contains the page's full address and the whole review: anyone who has the link can read it.
+- Closing a review or undoing a change puts the page's own markup back. If that markup holds an image or a frame, the browser may load it again from the address the page gives, as it did when the page opened.
 - If the page already runs humanfeedback itself, the button opens the page's own overlay. That overlay follows the settings of the site's owner, not this document.

@@ -2,12 +2,12 @@
 const api = globalThis.browser ?? globalThis.chrome;
 
 api.action.onClicked.addListener(async (tab) => {
-  // Only the Chrome manifest asks for `storage`: its store wants an agreement before the first use.
-  if (api.storage && !(await api.storage.local.get('agreed')).agreed) {
-    await api.tabs.create({ url: api.runtime.getURL('consent.html') });
-    return;
-  }
   try {
+    // Only the Chrome manifest asks for `storage`: its store wants an agreement before the first use.
+    if (api.storage && !(await api.storage.local.get('agreed')).agreed) {
+      await api.tabs.create({ url: api.runtime.getURL('consent.html') });
+      return;
+    }
     const [result] = await api.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
     // Firefox does not reject: a page that takes no script gives no result, a script error is in the result.
     if (!result) throw new Error('No frame accepted the script');

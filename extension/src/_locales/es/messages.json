@@ -5,7 +5,7 @@
   "cannotRun": { "message": "humanfeedback no puede funcionar en esta página" },
   "consentTitle": { "message": "Antes de empezar" },
   "consentReads": { "message": "humanfeedback lee los textos y las imágenes de una página solo después de que pulses su botón en esa página." },
-  "consentSaves": { "message": "Cuando guardas un cambio, conserva en tu navegador la dirección y el título de la página, el texto original, el texto que propones, tus comentarios y tu nombre, si lo escribes. Estos datos quedan en el almacenamiento del sitio que revisas, que los scripts del sitio pueden leer, hasta que los borres en el panel de revisión o borres los datos del sitio." },
+  "consentSaves": { "message": "Cuando guardas un cambio, conserva en tu navegador la dirección y el título de la página, el texto original, el texto que propones y tus comentarios. Si escribes tu nombre, también lo conserva. Estos datos quedan en el almacenamiento del sitio que revisas, que los scripts del sitio pueden leer, hasta que borres los cambios y el nombre en el panel de revisión, o los datos del sitio." },
   "consentShares": { "message": "Salen de tu navegador solo cuando los copias, los compartes o descargas el archivo. La extensión no envía nada a su desarrollador ni a nadie más." },
   "consentAgree": { "message": "Aceptar y continuar" },
   "consentDecline": { "message": "Si no aceptas, cierra esta pestaña. La extensión no hará nada." },

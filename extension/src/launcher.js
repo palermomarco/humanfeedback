@@ -47,8 +47,8 @@ const EXTENSION_TEXT = {
   },
 };
 
-function extensionMessages(lang) {
-  const { needs, open, shortLink, manual } = EXTENSION_TEXT[lang];
+function extensionMessages(lang, saves) {
+  const { needs, open, shortLink, manual, noStorage } = EXTENSION_TEXT[lang];
   const own = MESSAGES[lang];
   return {
     'share.text': `${own['share.text']} ${open}`,
@@ -57,6 +57,7 @@ function extensionMessages(lang) {
     'status.link_copied': `${needs} ${own['status.link_copied']}`, // the link follows
     'status.copy_manual': `${own['status.copy_manual']} ${manual}`, // no clipboard, as on every http:// page
     'status.no_endpoint': shortLink,
+    ...(saves ? {} : { 'status.shared_loaded': `${own['status.shared_loaded']} ${noStorage}` }), // it takes the place of the warning
   };
 }
 
@@ -75,18 +76,28 @@ function pageButton() {
   return null;
 }
 
-// The page's overlay can start after ours: ours goes, and the review stays open in the page's.
+const isOn = () => document.documentElement.classList.contains('review-on');
+const find = (name) => host.shadowRoot.querySelector(`[data-review-${name}]`);
+
+// The page's overlay can start after ours: ours goes, and an open review stays open in the page's.
 const watcher = new MutationObserver(() => {
+  if (!host.isConnected) { close(); return; } // the page dropped the overlay: stop catching clicks
   const own = pageButton();
   if (!own) return;
+  const wasOn = isOn();
+  if (!find('send').hidden) { // there are changes, and from here on nothing shows them: hand them over as a file
+    if (!wasOn) find('fab').click(); // the download button is in the open review
+    find('download').click();
+  }
   close();
-  if (!document.documentElement.classList.contains('review-on')) own.click();
+  if (wasOn && !isOn()) own.click();
 });
 
 function close() {
   watcher.disconnect();
   stop?.();
   stop = host = null;
+  originalHtml = new WeakMap(); // the page may change its texts before the next start
 }
 
 function canSave() {
@@ -105,18 +116,18 @@ function toggle() {
   if (own) { own.click(); return; }
   if (running) return;
   const lang = resolveLang(undefined, document.documentElement.getAttribute('lang'));
+  const saves = canSave();
   stop = initReview(document, window, {
     endpoint: '',
     telemetry: 'off',
     keyParam: `${EXTENSION_KEY}-key`, // a `review_key` in the address is not for the extension
     storageKey: EXTENSION_KEY,
     lang,
-    messages: extensionMessages(lang),
+    messages: extensionMessages(lang, saves),
   });
-  host = [...document.querySelectorAll('[data-review-host]')].at(-1);
-  const find = (name) => host.shadowRoot.querySelector(`[data-review-${name}]`);
+  host = pageButton().getRootNode().host; // there was none before, so this one is ours
   if (find('fab').getAttribute('aria-expanded') === 'false') find('fab').click();
-  if (!canSave()) find('status').textContent = EXTENSION_TEXT[lang].noStorage;
+  if (!saves) find('status').textContent = EXTENSION_TEXT[lang].noStorage;
   watcher.observe(document.body, { childList: true });
 }
 
