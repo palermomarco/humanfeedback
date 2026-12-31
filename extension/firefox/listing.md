@@ -11,6 +11,7 @@ Use the [submission guide](https://extensionworkshop.com/documentation/publish/s
 | Version | 0.1.0 |
 | Package languages | English (default), Italian, Spanish, French, German and Brazilian Portuguese (`pt_BR`) |
 | Category | Web Development. Leave the second category empty |
+| Tags (optional) | Leave blank |
 | Homepage | https://github.com/palermomarco/humanfeedback |
 | Support email | Marco fills this in |
 | Support website | Marco fills this in |
@@ -71,7 +72,9 @@ Prima versione per Firefox. Puoi correggere testi, commentare immagini, aggiunge
 
 ## Images
 
-Mozilla [recommends 1280 × 800 screenshots](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/) and describes 32 × 32 and 64 × 64 icons or a vector icon. Use the shared [SVG](../src/icons/icon.svg) or [32 × 32 PNG](../src/icons/32.png). The package also contains 16, 48 and 128 px PNGs.
+Upload the shared [128 × 128 PNG icon](../src/icons/128.png). Mozilla's [upload validator](https://github.com/mozilla/addons-server/blob/e35b703540c8a9decaa104ac0e767e2e4a991fc2/src/olympia/devhub/views.py#L1014-L1069) accepts PNG and JPEG icons and can require a square of at least 128 px.
+
+Marco should check the screenshot requirements in the live submission form. Mozilla's [public guide recommends 1280 × 800](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/). The upload validator can require a 4:3 aspect ratio instead. If that rule is active, capture the same views again at 1280 × 960.
 
 Both PNG screenshots are 1280 × 800. They show the actual extension in Firefox 162.0.2 in a temporary profile. The local server served `examples/static-html/index.html` without its module script so the page could not start a second overlay. Use the same images in both locales.
 
@@ -90,7 +93,7 @@ The humanfeedback extension collects and sends no data. It makes no network requ
 
 Your changes are saved in the reviewed site's local storage in your browser. If you enter your name, it is saved there as you type. The site's scripts can read both. **Clear all** removes the changes and keeps your name. To remove the name too, erase it in the review panel or clear the site's data.
 
-You can copy a prompt, download a file, or copy or share a link. The link includes the full page address and the entire review. Anyone with the link can read it. Check the contents before sharing.
+If you enter a name, it appears in the copied prompt, the downloaded JSON file and the review link. The link includes the full page address and the entire review. Anyone with the link can read it. Check the contents before sharing.
 
 Closing a review or undoing an edit restores the page's original markup. Firefox may reload an image or frame from the address supplied by the page.
 
@@ -102,7 +105,7 @@ L’estensione humanfeedback non raccoglie né invia dati. Non effettua richiest
 
 Le modifiche vengono salvate nella memoria locale del sito nel browser. Se inserisci il tuo nome, viene salvato nello stesso spazio mentre lo digiti. Gli script del sito possono leggere sia le modifiche sia il nome. **Cancella tutto** elimina le modifiche e conserva il nome. Per rimuovere anche il nome, cancellalo nel pannello di revisione oppure elimina i dati del sito.
 
-Puoi copiare un prompt, scaricare un file, copiare o condividere un link. Il link contiene l’indirizzo completo della pagina e tutta la revisione. Chiunque abbia il link può leggerla. Controlla il contenuto prima di condividerlo.
+Se inserisci il tuo nome, compare nel prompt copiato, nel file JSON scaricato e nel link alla revisione. Il link contiene l’indirizzo completo della pagina e tutta la revisione. Chiunque abbia il link può leggerla. Controlla il contenuto prima di condividerlo.
 
 Quando chiudi la revisione o annulli una modifica, l’estensione ripristina il codice originale della pagina. Firefox potrebbe ricaricare un’immagine o un frame dall’indirizzo indicato dalla pagina.
 

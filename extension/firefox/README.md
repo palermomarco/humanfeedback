@@ -1,10 +1,10 @@
 # humanfeedback for Firefox desktop
 
-This is an unsigned build. The [listing draft](listing.md) includes the submission fields, screenshot captions and reviewer notes.
+This is an unsigned build. The repository checkout includes submission fields, screenshot captions and reviewer notes in `extension/firefox/listing.md`.
 
 ## Build and reproduce the upload
 
-From the repository root or the root of the unpacked source ZIP, run this command with Node.js 20 or later and Info-ZIP `zip` 3.0 on PATH.
+Use Node.js 20 or later and Info-ZIP `zip` 3.0 on PATH. macOS includes `/usr/bin/zip`. On Ubuntu, install the `zip` package with `sudo apt install zip` if needed. Check the version with `zip -v`. Run the build from the repository root or the root of the unpacked source ZIP.
 
 ```sh
 node extension/build.mjs firefox
@@ -17,6 +17,7 @@ The installable archive is `extension/dist/humanfeedback-firefox-0.1.0.zip`. Com
 **Upload the source separately.** Mozilla [requires sources and build instructions](https://extensionworkshop.com/documentation/publish/source-code-submission/) for custom preprocessing and combining files. To create a clean source ZIP from the same commit, run this from the checkout root.
 
 ```sh
+mkdir -p extension/dist
 git archive --format=zip --output=extension/dist/humanfeedback-firefox-0.1.0-source.zip HEAD \
   LICENSE src/overlay.js extension/build.mjs extension/manifest.base.json extension/src \
   extension/test/pages.mjs extension/firefox/{manifest.json,README.md,check.mjs}
@@ -40,11 +41,11 @@ node extension/firefox/check.mjs "/path/to/Firefox.app/Contents/MacOS/firefox"
 
 Pass a trusted executable, for example `/usr/bin/firefox` on Linux. The check builds the extension, serves the fixtures on loopback and launches headless Firefox with a new temporary profile. It enables Marionette system access only for that child process to operate the pinned action, inspect Firefox's clipboard and observe HTTP channels. Review clicks, typing and paste use WebDriver input actions. To test denied clipboard access, the check also clicks without a user gesture after transient activation expires. The test removes its profile and downloads on exit and returns a nonzero status on failure.
 
-**Pending verification.** Repeat the browser checks on both versions before submission. The current build and revised test have not run in Firefox. New assertions cover HTTP requests from installation onward, clipboard denial with unrelated text on the clipboard, original text and new files in the download directory, the late arrival of the site's overlay with and without a saved edit, and the absence of the Chrome storage API in a Firefox extension document.
+**Pending verification.** Repeat the browser checks on Firefox **162.0.2** and **153.9.0 ESR** before submission. The current build and revised test have not run in Firefox. New assertions cover HTTP requests from installation onward (including content script requests and bounds on image and favicon requests), all three changes after reopening, a fresh badge and localized refusal on each restricted page, clipboard denial with unrelated text on the clipboard, original text and new files in the download directory, the late arrival of the site's overlay with and without a saved edit, and the absence of the Chrome storage API in a Firefox extension document.
 
 ### Previous results at `4be1b5f`
 
-The previous version of all nine [shared checks](../README.md) passed on Firefox **162.0.2** and **153.9.0 ESR** on macOS, with English browser builds and the six-locale extension built from humanfeedback 0.4.1.
+The previous version of all nine checks from the repository's `extension/README.md` passed on Firefox **162.0.2** and **153.9.0 ESR** on macOS, with English browser builds and the six-locale extension built from humanfeedback 0.4.1.
 
 - Both `/plain` and `/strict` used constructable stylesheets in the document and shadow root. The test checks the dock position and edit outline, Trusted Types enforcement on `/strict`, plain-text paste, image and page notes, prompt clipboard contents and downloaded JSON. A separate diagnostic build on 162.0.2 forced the two `<style>` fallbacks on `/strict`. Both applied.
 - Firefox produced a compressed `#review=z` link. The test clears site storage, opens a new tab and checks all three changes load after activation. It also checks reapplication after a DOM update and marker changes on same-document navigation.
@@ -60,7 +61,7 @@ The desktop test exercised the clipboard path. Native share sheets, clipboard de
 - Keep `@humanfeedback.palermomarco` for updates. Confirm it before the [first signing](https://extensionworkshop.com/documentation/develop/extensions-and-the-add-on-id/), which makes the ID permanent.
 - The minimum is 153.0. [Mozilla bug 1751346](https://bugzilla.mozilla.org/show_bug.cgi?id=1751346) fixed Xray access to observable arrays, including adopted stylesheets, on the 153 branch. Earlier versions might use the fallback. They are outside the tested range.
 - Firefox MV3 runs [background scripts as an event page](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). The shared script injects only after the user clicks. Omit [gecko_android](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings) for desktop distribution. Keep the two permissions `activeTab` and `scripting`.
-- The [built-in consent declaration](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) is `required: ["none"]` with no optional collection. See the [listing](listing.md) for what happens to local and exported reviews.
+- The [built-in consent declaration](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) is `required: ["none"]` with no optional collection. The extension stores changes and any reviewer name in site storage. Exports include the name if entered.
 
 ## Validation at `4be1b5f`
 

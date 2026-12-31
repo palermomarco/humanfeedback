@@ -57,6 +57,9 @@ const binary = process.argv[2];
 assert(binary && existsSync(binary), 'Pass the path to the Firefox executable');
 const { out } = build('firefox');
 const addon = manifest('firefox').browser_specific_settings.gecko.id;
+const locales = join(out, '_locales');
+const refusals = readdirSync(locales).map(locale =>
+  JSON.parse(readFileSync(join(locales, locale, 'messages.json'), 'utf8')).cannotRun.message);
 const profile = mkdtempSync(join(tmpdir(), 'humanfeedback-'));
 const site = await serve();
 let firefox;
@@ -102,7 +105,8 @@ try {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       const { triggeringPrincipal, loadingPrincipal } = channel.loadInfo;
       const principals = [triggeringPrincipal, loadingPrincipal];
-      const byAddon = principals.some(p => p?.addonId === id);
+      // Content scripts use an expanded principal whose addonId can be empty.
+      const byAddon = principals.some(p => p?.addonId === id || p?.contentScriptAddonPolicy?.id === id);
       if (byAddon || principals.some(p => p?.origin === origin) || channel.URI.prePath === origin) {
         window.reviewRequests.push({ byAddon, url: channel.URI.specIgnoringRef });
       }
@@ -253,7 +257,7 @@ try {
     await waitFor('!root && !on && !document.adoptedStyleSheets.length');
     await waitForText(published);
     await toggle();
-    await waitFor('root && on');
+    await waitFor('on && root?.querySelectorAll("[data-review-item]").length === 3');
     await waitForText(proposed);
     console.log('5 OK', path);
 
@@ -331,9 +335,10 @@ try {
 
   for (const page of ['about:config', 'about:support', 'about:preferences', 'about:addons']) {
     await visit(page);
+    await until('badge cleared on ' + page, () => action("return !b.getAttribute('badge')"));
     await toggle();
-    await until('refusal on ' + page, () => action(`return b.getAttribute('badge') === '!' &&
-      /humanfeedback (cannot run|non può funzionare)/.test(b.getAttribute('tooltiptext'))`));
+    await until('refusal on ' + page, async () =>
+      refusals.includes(await action("return b.getAttribute('badge') === '!' && b.getAttribute('tooltiptext')")));
     console.log('8 OK', page);
   }
   // Check in an extension document, since ordinary pages never expose this API.
@@ -354,9 +359,16 @@ try {
   const allowed = ['/plain', '/strict', '/own', '/blocked', '/pixel.svg', '/overlay.js', '/favicon.ico', ...lateModules];
   assert.deepEqual(requests.filter(r => r.byAddon || !allowed.some(path => site.origin + path === r.url)), []);
   assert.deepEqual(site.requests.filter(path => !allowed.includes(path)), []);
-  for (const [page, count] of Object.entries({ '/plain': 4, '/strict': 2, '/own': 1, '/blocked': 1, '/overlay.js': 3 })) {
-    assert.equal(site.requests.filter(path => path === page).length, count, page);
+  const pages = { '/plain': 4, '/strict': 2, '/own': 1, '/blocked': 1 };
+  const hits = path => site.requests.filter(request => request === path).length;
+  for (const [page, count] of Object.entries({ ...pages, '/overlay.js': 3 })) {
+    assert.equal(hits(page), count, page);
   }
+  // Each document has one image. Firefox may reuse it or skip the implicit favicon.
+  const documents = Object.values(pages).reduce((total, count) => total + count, 0);
+  const pixels = hits('/pixel.svg'), icons = hits('/favicon.ico');
+  assert(pixels >= 1 && pixels <= documents, 'Unexpected /pixel.svg count: ' + pixels);
+  assert(icons <= documents, 'Unexpected /favicon.ico count: ' + icons);
   console.log('9 OK');
   await call('Marionette:Quit', { flags: ['eForceQuit'] });
 } finally {
