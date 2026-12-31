@@ -3,7 +3,8 @@
 Runs the humanfeedback overlay on any page after a click on the toolbar button: no script tag needed, and a strict Content-Security-Policy does not block it. Not published in any store yet.
 
 - **First click** starts the overlay in review mode. **Second click** removes it and shows the published page again. Saved changes stay in the browser, a text you are still editing does not.
-- If the page runs humanfeedback itself, the button opens and closes the page's own overlay.
+- If the page runs humanfeedback itself, the button opens and closes the page's own overlay. The two keep their changes apart, so changes made with the extension never reach the site's backend.
+- In Chrome, the very first click opens a page that says what the extension reads and saves, and asks for agreement. The [Chrome Web Store](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/) wants this even though everything stays in the browser. Firefox and Safari do not show it.
 - A red `!` on the button means that the browser does not let extensions run on that page (browser pages, extension stores).
 
 ## Limits
@@ -11,6 +12,9 @@ Runs the humanfeedback overlay on any page after a click on the toolbar button: 
 - **Share links need the extension.** On a site without the script tag, someone who opens a `#review=` link sees the normal page. They need this extension: open the link, then click the button. The overlay says so when it copies or shares a link. The prompt and the file work for anyone.
 - Short links (`?review=<id>`) and **Send** need a backend set up by the site's owner. The extension has none. Like the script tag, it removes a `review` parameter from the address when it starts, even if the site uses that name for something else.
 - A full page load removes the overlay. Click the button again.
+- Closing the review puts back the published markup of a changed element, but not what the page's scripts had attached inside it. Reload the page if something in it stops reacting. The script tag has the same limit.
+- A share link holds the page's full address, private parts included, and its fragment gives way to the review: on a site that keeps its route after the `#`, the link opens the start page.
+- Where a site or the browser blocks storage, nothing survives closing the review. The overlay says so when it starts.
 - Only the top page is reviewed, not the frames inside it.
 
 ## Build and test
@@ -33,12 +37,12 @@ The build writes `extension/dist/<browser>/` (load it unpacked) and a zip of it.
 | `src/launcher.js` | Starts, stops or hands over to the page's own overlay, and adds to the overlay's texts what differs from the script tag |
 | `src/_locales/`, `src/icons/` | Name, description and button text in the overlay's six languages (English is the default), and the icon |
 | `test/pages.mjs` | Test pages: plain, strict policy, page with its own overlay, page whose script is blocked |
-| `chrome/`, `firefox/`, `safari/` | What belongs to one browser: manifest keys, `check.mjs` (test in the real browser), `README.md`, `listing.md` (store texts), `store/` (store images) |
+| `chrome/`, `firefox/`, `safari/` | What belongs to one browser: manifest keys, extra files for its package (`package/`), `check.mjs` (test in the real browser), `README.md`, `listing.md` (store texts), `store/` (store images) |
 
 Rules for every change:
 
 - `content.js` runs in the extension's isolated world, never in the page's own.
-- Permissions are `activeTab` and `scripting`. No host permissions, no content script that runs by itself, no web accessible files.
+- Permissions are `activeTab` and `scripting`, plus `storage` in Chrome for one value: that the user agreed. No host permissions, no content script that runs by itself, no web accessible files.
 - No network request and no code from outside the package. The page's `data-review-*` settings are ignored, telemetry included.
 - `src/overlay.js` is shared with the script tag. Change it only when the extension cannot work otherwise.
 - The version is in `manifest.base.json` and is the same for all browsers. It is separate from the npm version.

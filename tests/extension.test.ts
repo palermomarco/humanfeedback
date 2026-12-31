@@ -73,21 +73,50 @@ describe('extension content script', () => {
     expect(page.hosts()).toHaveLength(1);
   });
 
-  it('knows the button of an overlay without a shadow root', () => {
-    page.doc.body.insertAdjacentHTML('beforeend', '<button data-review-fab></button>');
+  it('leaves alone other elements that use the same attributes', () => {
+    page.doc.body.insertAdjacentHTML('beforeend', '<div data-review-host></div><a data-review-fab href="/away">Away</a>');
     const pressed = vi.fn();
-    page.doc.querySelector('[data-review-fab]')!.addEventListener('click', pressed);
+    page.doc.querySelector('a')!.addEventListener('click', pressed);
     page.click();
-    expect(pressed).toHaveBeenCalledOnce();
-    expect(page.hosts()).toHaveLength(0);
+    expect(page.isOn()).toBe(true);
+    page.click();
+    expect(page.isOn()).toBe(false);
+    expect(pressed).not.toHaveBeenCalled();
   });
 
-  it('gives way when the overlay of the page appears later', () => {
+  it('gives way at once when the overlay of the page starts later', async () => {
     page.click();
-    page.doc.body.insertAdjacentHTML('beforeend', '<div data-review-host id="own"></div>');
-    page.doc.getElementById('own')!.attachShadow({ mode: 'open' }).innerHTML = '<button data-review-fab></button>';
+    page.window.eval(`(() => { ${overlay.replace(/^export /gm, '')} })()`); // as the script tag does
+    await vi.waitFor(() => expect(page.hosts()).toHaveLength(1));
+    expect(page.isOn()).toBe(true);
     page.click();
-    expect(page.hosts().map((el) => el.id)).toEqual(['own']);
+    expect(page.hosts()).toHaveLength(1);
+    expect(page.isOn()).toBe(false);
+  });
+
+  it('keeps its changes away from the overlay of the page, which could send them', () => {
+    page.window.localStorage.setItem('review-overlay', '{"reviewer":"Anna","revisions":[]}');
+    page.click();
+    const title = page.doc.getElementById('title')!;
+    title.click();
+    title.textContent = 'New title';
+    page.ui('[data-review-save]')!.click();
+    expect(page.window.localStorage.getItem('review-overlay')).toBe('{"reviewer":"Anna","revisions":[]}');
+    expect(page.window.localStorage.getItem('humanfeedback-extension')).toContain('New title');
+  });
+
+  it('leaves a review key in the address alone and does not store it', () => {
+    page = open(undefined, { url: 'https://site.example/page?review_key=secret' });
+    page.click();
+    expect(page.window.location.search).toBe('?review_key=secret');
+    expect(JSON.stringify({ ...page.window.localStorage })).not.toContain('secret');
+  });
+
+  it('warns when the site cannot store anything', () => {
+    Object.defineProperty(page.window, 'localStorage', { get() { throw new Error('blocked'); } });
+    page.click();
+    expect(page.isOn()).toBe(true);
+    expect(page.ui('[data-review-status]')!.textContent).toContain('or they are lost');
   });
 
   it('ignores the script tag settings of the page and makes no request', async () => {
@@ -153,17 +182,42 @@ describe('extension toolbar button', () => {
   });
 });
 
+describe('agreement before the first use (Chrome)', () => {
+  const background = readFileSync(new URL('../extension/src/background.js', import.meta.url), 'utf8');
+  it.each([[{}, 0, 1], [{ agreed: true }, 1, 0]])('with %j in storage', async (stored, runs, pages) => {
+    let clicked: (tab: { id: number }) => Promise<void>;
+    const executeScript = vi.fn(async () => [{ frameId: 0 }]);
+    const create = vi.fn(async () => {});
+    new Function('browser', background.replace('globalThis.browser', 'browser'))({
+      action: { onClicked: { addListener: (listener: typeof clicked) => { clicked = listener; } } },
+      scripting: { executeScript }, storage: { local: { get: async () => stored } }, tabs: { create }, runtime: { getURL: (path: string) => path },
+    });
+    await clicked!({ id: 7 });
+    expect(executeScript).toHaveBeenCalledTimes(runs);
+    expect(create).toHaveBeenCalledTimes(pages);
+  });
+});
+
 describe('extension build', () => {
   it('packages the whole overlay and nothing that loads code', () => {
     expect(code).toContain(overlay.match(/VERSION = '[^']+'/)![0]);
     expect(code).not.toMatch(/\bimport\s*\(|\beval\s*\(|new Function/);
   });
 
-  it.each(BROWSERS as string[])('%s: asks only for activeTab and scripting', (browser) => {
+  it.each([
+    ['an import', "import x from './x.js';\n"],
+    ['an indented export', '  export const x = 1;\n'],
+    ['a dynamic import', "const x = () => import('./x.js');\n"],
+    ['a second start', 'initReview(document, window);\n'],
+  ])('stops at %s in the overlay', (_name, line) => {
+    expect(() => contentScript(line + overlay)).toThrow();
+  });
+
+  it.each(BROWSERS as string[])('%s: asks for no more than it needs', (browser) => {
     const json = manifest(browser);
     expect(json.manifest_version).toBe(3);
-    expect(json.permissions).toEqual(['activeTab', 'scripting']);
-    for (const key of ['host_permissions', 'optional_host_permissions', 'content_scripts', 'web_accessible_resources']) expect(json).not.toHaveProperty(key);
+    expect(json.permissions).toEqual(['activeTab', 'scripting', ...(browser === 'chrome' ? ['storage'] : [])]);
+    for (const key of ['host_permissions', 'optional_permissions', 'optional_host_permissions', 'content_scripts', 'web_accessible_resources']) expect(json).not.toHaveProperty(key);
   });
 
   it('has the same strings in every language, within the store limits', () => {

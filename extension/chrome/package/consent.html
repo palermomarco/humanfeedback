@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>humanfeedback</title>
+  <link rel="icon" href="icons/32.png">
+  <style>
+    :root { color-scheme: light dark; }
+    body { max-width: 36rem; margin: 10vh auto; padding: 0 1.5rem; font: 1rem/1.6 system-ui, sans-serif; }
+    h1 { font-size: 1.5rem; }
+    button { padding: .6rem 1.2rem; border: 0; border-radius: 4px; background: #b3261e; color: #fff; font: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <img src="icons/48.png" width="48" height="48" alt="">
+  <h1 data-text="consentTitle"></h1>
+  <p data-text="consentReads"></p>
+  <p data-text="consentSaves"></p>
+  <p data-text="consentShares"></p>
+  <button type="button" data-text="consentAgree"></button>
+  <p data-text="consentDecline"></p>
+  <p role="status"></p>
+  <script src="consent.js"></script>
+</body>
+</html>

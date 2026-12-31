@@ -2,5 +2,12 @@
   "name": { "message": "humanfeedback" },
   "description": { "message": "Clique em textos ou imagens de qualquer página, proponha alterações e copie como prompt para seu agente de IA, arquivo ou link." },
   "action": { "message": "Revisar esta página" },
-  "cannotRun": { "message": "O humanfeedback não pode funcionar nesta página" }
+  "cannotRun": { "message": "O humanfeedback não pode funcionar nesta página" },
+  "consentTitle": { "message": "Antes de começar" },
+  "consentReads": { "message": "O humanfeedback lê os textos e as imagens de uma página somente depois que você clica no botão dele nessa página." },
+  "consentSaves": { "message": "Quando você salva uma alteração, ele guarda no seu navegador o endereço e o título da página, o texto original, o texto que você propõe, seus comentários e seu nome, se você informar. Esses dados ficam no armazenamento do site em revisão, que os scripts do site podem ler, até você apagá-los no painel de revisão ou apagar os dados do site." },
+  "consentShares": { "message": "Eles só saem do seu navegador quando você os copia, compartilha ou baixa o arquivo. A extensão não envia nada para o desenvolvedor nem para outras pessoas." },
+  "consentAgree": { "message": "Concordar e continuar" },
+  "consentDecline": { "message": "Se você não concorda, feche esta aba. A extensão não fará nada." },
+  "consentDone": { "message": "Pronto. Volte à sua página e clique no botão do humanfeedback." }
 }

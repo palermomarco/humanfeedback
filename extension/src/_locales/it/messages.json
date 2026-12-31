@@ -2,5 +2,12 @@
   "name": { "message": "humanfeedback" },
   "description": { "message": "Clicca testi o immagini su qualsiasi pagina, proponi modifiche e copiale come prompt per il tuo agente AI, file o link." },
   "action": { "message": "Rivedi questa pagina" },
-  "cannotRun": { "message": "humanfeedback non può funzionare su questa pagina" }
+  "cannotRun": { "message": "humanfeedback non può funzionare su questa pagina" },
+  "consentTitle": { "message": "Prima di iniziare" },
+  "consentReads": { "message": "humanfeedback legge i testi e le immagini di una pagina solo dopo che premi il suo pulsante su quella pagina." },
+  "consentSaves": { "message": "Quando salvi una modifica, conserva nel tuo browser l'indirizzo e il titolo della pagina, il testo originale, il testo che proponi, i tuoi commenti e il tuo nome, se lo scrivi. Questi dati restano nella memoria del sito che stai rivedendo, che gli script del sito possono leggere, finché non li cancelli dal pannello di revisione o non cancelli i dati del sito." },
+  "consentShares": { "message": "Escono dal tuo browser solo quando li copi, li condividi o scarichi il file. L'estensione non invia nulla allo sviluppatore né ad altri." },
+  "consentAgree": { "message": "Accetta e continua" },
+  "consentDecline": { "message": "Se non accetti, chiudi questa scheda. L'estensione non farà nulla." },
+  "consentDone": { "message": "Fatto. Torna alla tua pagina e premi il pulsante di humanfeedback." }
 }

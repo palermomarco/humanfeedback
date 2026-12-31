@@ -2,5 +2,12 @@
   "name": { "message": "humanfeedback" },
   "description": { "message": "Cliquez sur les textes ou images d'une page, proposez des modifications et copiez-les : prompt pour agent IA, fichier ou lien." },
   "action": { "message": "Relire cette page" },
-  "cannotRun": { "message": "humanfeedback ne peut pas fonctionner sur cette page" }
+  "cannotRun": { "message": "humanfeedback ne peut pas fonctionner sur cette page" },
+  "consentTitle": { "message": "Avant de commencer" },
+  "consentReads": { "message": "humanfeedback lit les textes et les images d'une page uniquement après un clic sur son bouton sur cette page." },
+  "consentSaves": { "message": "Quand vous enregistrez une modification, l'extension conserve dans votre navigateur l'adresse et le titre de la page, le texte d'origine, le texte que vous proposez, vos commentaires et votre nom si vous l'indiquez. Ces données restent dans le stockage du site relu, que les scripts du site peuvent lire, jusqu'à ce que vous les effaciez dans le panneau de relecture ou que vous effaciez les données du site." },
+  "consentShares": { "message": "Elles ne quittent votre navigateur que si vous les copiez, les partagez ou téléchargez le fichier. L'extension n'envoie rien à son développeur ni à personne d'autre." },
+  "consentAgree": { "message": "Accepter et continuer" },
+  "consentDecline": { "message": "Si vous n'acceptez pas, fermez cet onglet. L'extension ne fera rien." },
+  "consentDone": { "message": "C'est fait. Revenez à votre page et cliquez sur le bouton humanfeedback." }
 }

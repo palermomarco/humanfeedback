@@ -1,8 +1,9 @@
 // Builds extension/dist/<browser>/ and a zip of it. Usage: node extension/build.mjs [chrome|firefox|safari ...]
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Script } from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (...path) => readFileSync(join(here, ...path), 'utf8');
@@ -16,14 +17,15 @@ function replaceOnce(text, pattern, replacement) {
 }
 
 // Content scripts are not ES modules, so overlay.js and launcher.js become the body of one function.
-export function contentScript() {
-  let overlay = read('..', 'src', 'overlay.js').replace(/^export (?=(async )?(function|const) )/gm, '');
+export function contentScript(source = read('..', 'src', 'overlay.js')) {
+  let overlay = source.replace(/^export (?=(async )?(function|const) )/gm, '');
   // The launcher starts the overlay, not the import.
   overlay = replaceOnce(overlay, /^if \(typeof document !== 'undefined'\) \{\n[\s\S]*?^\}\n/m, '');
   // The page's data-review-* attributes (telemetry, endpoint, activation) are not instructions for the extension.
   overlay = replaceOnce(overlay, /^function findScript\(doc\) \{\n[\s\S]*?^\}\n/m, 'function findScript() { return null; }\n');
-  if (/^(import|export)\b/m.test(overlay)) throw new Error('src/overlay.js has an import or export the build does not handle');
-  return `(() => {
+  if (/\bimport\s*\(/.test(overlay)) throw new Error('src/overlay.js loads code with import()');
+  replaceOnce(overlay, /\binitReview\(/, ''); // its declaration: nothing else may start the overlay
+  const code = `(() => {
 'use strict';
 if (globalThis.humanfeedbackToggle) { globalThis.humanfeedbackToggle(); return; }
 
@@ -32,6 +34,8 @@ ${overlay}
 // extension/src/launcher.js
 ${read('src', 'launcher.js')}})();
 `;
+  new Script(code, { filename: 'content.js' }); // parses it: an import or export left over is a syntax error
+  return code;
 }
 
 export const manifest = (browser) => ({ ...JSON.parse(read('manifest.base.json')), ...JSON.parse(read(browser, 'manifest.json')) });
@@ -45,6 +49,7 @@ export function build(browser) {
   cpSync(join(here, 'src', 'icons'), join(out, 'icons'), { recursive: true, filter: (path) => !path.endsWith('.svg') });
   cpSync(join(here, 'src', 'background.js'), join(out, 'background.js'));
   cpSync(join(here, '..', 'LICENSE'), join(out, 'LICENSE'));
+  if (existsSync(join(here, browser, 'package'))) cpSync(join(here, browser, 'package'), out, { recursive: true });
   writeFileSync(join(out, 'content.js'), contentScript());
   const json = manifest(browser);
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(json, null, 2)}\n`);
