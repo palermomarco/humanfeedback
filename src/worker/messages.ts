@@ -148,7 +148,7 @@ export const ISSUE_MESSAGES: Record<IssueLang, Record<string, string>> = {
     'issue.node': '- العقدة: {selector} ({tag})',
     'issue.note_node': '- ملاحظة على العنصر: {selector} ({tag})',
     'issue.element_note': 'ملاحظة على العنصر',
-    'issue.tag_none': 'غير متاح',
+    'issue.tag_none': 'لا ينطبق',
     'issue.original': '**النص الأصلي**',
     'issue.proposed': '**النص المقترح**',
     'issue.comment': '**التعليق**',
