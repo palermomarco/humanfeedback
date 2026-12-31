@@ -16,6 +16,14 @@ const click = (selector) => page(`ui.querySelector('${selector}').click()`);
 const status = (words) => until(async () => (await page("ui.querySelector('[data-review-status]').textContent")).includes(words));
 // A blob: address is the JSON file in the page's own memory, not a request to a host.
 const urls = async () => (await send('requests')).urls.filter((url) => !url.startsWith('blob:'));
+const downloads = async () => (await send('download')).finished.length;
+// The changes in the next file after `before` files.
+const downloaded = async (before) => {
+  const download = await until(async () => (await send('download')).finished[before]);
+  assert.ok(download?.path, download?.error ?? 'no download finished');
+  return JSON.parse(readFileSync(download.path, 'utf8')).revisions.map((revision) => [revision.path, revision.original, revision.proposed, revision.comment]);
+};
+const editTitle = () => page(`($('#title').click(), $('#title').textContent = '${FIXED}', ui.querySelector('[data-review-save]').click())`);
 const title = () => page("$('#title').textContent");
 const TYPO = 'Fresh bread, baked evry morning';
 const FIXED = 'Fresh bread, baked every morning';
@@ -24,13 +32,15 @@ try {
   console.log(`WebKit ${started.webkit}, permissions ${started.permissions}, errors: ${started.errors.join('; ') || 'none'}`);
   assert.equal(started.loaded, true);
 
-  await check('  requests to any host are seen, from the page and from the background page', async () => {
+  await check('9 the first start: no request to any host, and a request of the page or of the background page is seen', async () => {
     await open(`${site.origin}/plain`);
     await press(true);
     await page("(fetch('http://page.invalid/').catch(() => {}), 0)");
     await page("(fetch('http://background.invalid/').catch(() => {}), 0)", 'background');
     const seen = async (url) => (await urls()).includes(url);
     assert.equal(await until(async () => await seen('http://page.invalid/') && await seen('http://background.invalid/')), true);
+    // Everything since the program started.
+    assert.deepEqual((await urls()).sort(), ['http://background.invalid/', 'http://page.invalid/', `${site.origin}/pixel.svg`, `${site.origin}/plain`].sort());
   });
   await check('  no storage API, so the agreement page of Chrome cannot open', async () => {
     assert.equal(await page('typeof (globalThis.browser ?? globalThis.chrome).storage', 'background'), 'undefined');
@@ -46,7 +56,7 @@ try {
       assert.equal(await page('typeof humanfeedbackToggle'), 'undefined'); // isolated world
       assert.equal(await page("getComputedStyle(ui.querySelector('[data-review-fab]')).backgroundColor"), 'rgb(179, 38, 30)');
       assert.equal(await page("getComputedStyle($('[data-review-host]')).height"), '0px');
-      await page(`($('#title').click(), $('#title').textContent = '${FIXED}', ui.querySelector('[data-review-save]').click())`);
+      await editTitle();
       await page("($('#image').click(), ui.querySelector('[data-review-comment]').value = 'A brighter photo', ui.querySelector('[data-review-save]').click())");
       await click('[data-review-note]');
       await page("(ui.querySelector('[data-review-note-input]').value = 'Add the address', ui.querySelector('[data-review-note-save]').click())");
@@ -60,21 +70,20 @@ try {
       for (const words of [TYPO, FIXED, 'A brighter photo', 'Add the address']) assert.ok(text.includes(words), words);
     });
     await check(`2 ${path}: clipboard refused, the prompt is shown and selected`, async () => {
-      const before = await send('pasteboard');
+      await page("(navigator.clipboard.writeText('something else'), 0)"); // or a second copy of the prompt would not show
+      const other = async () => (await send('pasteboard')).text === 'something else';
+      assert.equal(await until(other), true);
       await page("ui.querySelector('[data-review-copy-prompt]').click()", 'no gesture');
       assert.equal(await status('Copy the selected text.'), true);
       const { text, selected } = await page("(({ value, selectionStart, selectionEnd }) => ({ text: value, selected: value.slice(selectionStart, selectionEnd) }))(ui.querySelector('[data-review-copy-fallback]'))");
       assert.ok(text.includes(FIXED));
       assert.equal(selected, text);
-      assert.deepEqual(await send('pasteboard'), before);
+      assert.equal(await other(), true);
     });
     await check(`3 ${path}: JSON file downloaded`, async () => {
-      const before = (await send('download')).finished.length;
+      const before = await downloads();
       await click('[data-review-download]');
-      const download = await until(async () => (await send('download')).finished[before]);
-      assert.ok(download?.path, download?.error ?? 'no download finished');
-      const { revisions } = JSON.parse(readFileSync(download.path, 'utf8'));
-      assert.deepEqual(revisions.map((revision) => revision.path), [path, path, path]);
+      assert.deepEqual((await downloaded(before)).sort(), [[path, '', '', 'A brighter photo'], [path, '', '', 'Add the address'], [path, TYPO, FIXED, '']].sort());
     });
     await check(`5 ${path}: second click restores the page, third shows the changes`, async () => {
       await press(false);
@@ -111,17 +120,31 @@ try {
       assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
     }
   });
-  await check("6 the page's own overlay starts after the extension's: only the page's stays, open", async () => {
-    await open(`${site.origin}/plain`);
-    await press(true);
+  const pageStarts = async () => {
     await page("(document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: '/overlay.js' })), $('[data-review-host]').id = 'extension', 0)");
     assert.equal(await until(() => page("!$('#extension') && document.querySelectorAll('[data-review-host]').length === 1")), true);
     assert.equal(await isOn(), true);
+  };
+  const before = await downloads();
+  await check("6 the page's own overlay starts after the extension's: only the page's stays, open", async () => {
+    await open(`${site.origin}/plain`);
+    await press(true);
+    await pageStarts();
   });
+  await check('6 the same with a saved change: it is downloaded first, in the only new file', async () => {
+    await open(`${site.origin}/plain`);
+    await press(true);
+    await editTitle();
+    await pageStarts();
+    assert.deepEqual(await downloaded(before), [['/plain', TYPO, FIXED, '']]);
+    assert.equal(await downloads(), before + 1);
+    assert.equal(await title(), TYPO);
+  });
+  await page('localStorage.clear()');
   await check('7 /blocked: starts, and obeys no setting of the page', async () => {
     await open(`${site.origin}/blocked`);
     await press(true);
-    await page(`($('#title').click(), $('#title').textContent = '${FIXED}', ui.querySelector('[data-review-save]').click())`);
+    await editTitle();
     await new Promise((resolve) => { setTimeout(resolve, 500); });
     assert.deepEqual(site.requests.filter((path) => ['/telemetry', '/endpoint'].includes(path)), []);
   });

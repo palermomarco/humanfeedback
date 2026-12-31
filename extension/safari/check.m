@@ -94,12 +94,6 @@ static Driver *driver;
 
 // Every request of the tabs and of the background page, to any host, also one that fails.
 - (void)webView:(WKWebView *)view resourceLoad:(id)load didSendRequest:(NSURLRequest *)request { [self.requests addObject:request.URL.absoluteString]; }
-// The background page comes and goes, so this runs at every use of it.
-- (WKWebView *)background {
-    WKWebView *view = [self.context _backgroundWebView];
-    [(id<Runtime>)view _setResourceLoadDelegate:self];
-    return view;
-}
 
 - (void)start:(NSString *)extensionFolder {
     NSError *error;
@@ -132,7 +126,6 @@ static Driver *driver;
     self.tab = [Tab new];
     self.tab.webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1280, 800) configuration:configuration];
     self.tab.webView.navigationDelegate = self;
-    [(id<Runtime>)self.tab.webView _setResourceLoadDelegate:self];
     [self.tabs addObject:self.tab];
     self.window.contentView = self.tab.webView;
     [self.controller didOpenTab:self.tab];
@@ -145,7 +138,7 @@ static Driver *driver;
     NSString *name = command[@"do"], *value = command[@"value"];
     if ([name isEqualToString:@"start"]) [self start:value];
     else if ([name isEqualToString:@"open"]) [self open:value];
-    else if ([name isEqualToString:@"press"]) { [self.context performActionForTab:self.tab]; [self background]; answer(@{}); }
+    else if ([name isEqualToString:@"press"]) { [self.context performActionForTab:self.tab]; answer(@{}); }
     else if ([name isEqualToString:@"button"]) {
         id<Runtime> action = [self.context actionForTab:self.tab];
         answer(@{@"badge": action.badgeText ?: @"", @"label": action.label ?: @"", @"prompts": self.prompts});
@@ -161,16 +154,25 @@ static Driver *driver;
         void (^done)(id, NSError *) = ^(id result, NSError *error) { answer(@{@"value": result ?: NSNull.null, @"error": error.description ?: @""}); };
         // evaluateJavaScript counts as a click of the user.
         if ([command[@"as"] isEqualToString:@"no gesture"]) [(id<Runtime>)self.tab.webView _evaluateJavaScriptWithoutUserGesture:value completionHandler:done];
-        else [[command[@"as"] isEqualToString:@"background"] ? [self background] : self.tab.webView evaluateJavaScript:value completionHandler:done];
+        else [[command[@"as"] isEqualToString:@"background"] ? [self.context _backgroundWebView] : self.tab.webView evaluateJavaScript:value completionHandler:done];
     }
 }
 @end
+
+// Every web view reports its requests from the start, also the background page, which WebKit itself makes.
+static WKWebView *(*originalInit)(id, SEL, CGRect, WKWebViewConfiguration *);
+static WKWebView *observed(id self, SEL command, CGRect frame, WKWebViewConfiguration *configuration) {
+    WKWebView *view = originalInit(self, command, frame, configuration);
+    [(id<Runtime>)view _setResourceLoadDelegate:driver];
+    return view;
+}
 
 int main(int argc, char **argv) {
     @autoreleasepool {
         pasteboard = [NSPasteboard pasteboardWithUniqueName];
         originalNamed = (void *)method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(pasteboardWithName:)), (IMP)named);
         method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), (IMP)general);
+        originalInit = (void *)method_setImplementation(class_getInstanceMethod(WKWebView.class, @selector(initWithFrame:configuration:)), (IMP)observed);
         NSApplication *app = NSApplication.sharedApplication;
         app.activationPolicy = NSApplicationActivationPolicyAccessory; // no Dock icon, and it does not take the focus
         for (NSString *prefix in @[@"", @"_"]) {

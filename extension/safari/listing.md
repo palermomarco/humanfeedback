@@ -53,13 +53,15 @@ Each change gets a number on the page and a row in the list. When you are done, 
 - As a link that contains the changes. The other person needs the humanfeedback extension to see them.
 - As a JSON file.
 
-Click the button again to close the review and see the published page. Your saved changes stay in Safari until you clear them.
+Click the button again to close the review and see the published page. Your saved changes, and your name if you enter it, stay in Safari until you clear them.
 
 The extension does not change the website for anyone else. It does not publish anything.
 
 Privacy
 
-The extension runs only on the page you are looking at, after you click its button. It has no account, collects no data and makes no network request. Saved changes are kept in the storage of the site you review, which the scripts of that site can read.
+The extension runs only on the page you are looking at, after you click its button. It has no account, collects no data and makes no network request of its own. Saved changes are kept in the storage of the site you review, which the scripts of that site can read. If you enter your name, it is kept there too, as you type it. All this stays until you clear the changes and the name in the review panel, or clear the site's data.
+
+Closing a review or undoing a change puts the page's own markup back. If it holds an image or a frame, Safari may load it again from the address the page gives.
 
 Limits
 
@@ -107,13 +109,15 @@ Ogni modifica ha un numero sulla pagina e una riga nell'elenco. Quando hai finit
 - Come link che contiene le modifiche. Per vederle, l'altra persona deve avere l'estensione humanfeedback.
 - Come file JSON.
 
-Premi di nuovo il pulsante per chiudere la revisione e vedere la pagina pubblicata. Le modifiche salvate restano in Safari finché non le cancelli.
+Premi di nuovo il pulsante per chiudere la revisione e vedere la pagina pubblicata. Le modifiche salvate, e il tuo nome se lo scrivi, restano in Safari finché non li cancelli.
 
 L'estensione non cambia il sito per gli altri. Non pubblica niente.
 
 Privacy
 
-L'estensione funziona solo sulla pagina che stai guardando, dopo che premi il suo pulsante. Non ha account, non raccoglie dati e non fa richieste di rete. Le modifiche salvate restano nella memoria del sito che stai rivedendo, che gli script di quel sito possono leggere.
+L'estensione funziona solo sulla pagina che stai guardando, dopo che premi il suo pulsante. Non ha account, non raccoglie dati e non fa richieste di rete proprie. Le modifiche salvate restano nella memoria del sito che stai rivedendo, che gli script di quel sito possono leggere. Se scrivi il tuo nome, viene conservato lì anche quello, mentre lo scrivi. Tutto resta finché non cancelli le modifiche e il nome nel pannello di revisione, oppure i dati del sito.
+
+Quando chiudi una revisione o annulli una modifica, torna il codice originale della pagina. Se contiene un'immagine o un riquadro, Safari può caricarli di nuovo dall'indirizzo indicato dalla pagina.
 
 Limiti
 
@@ -179,7 +183,7 @@ How to test:
 5. Click "Copy prompt for agent", "Copy share link" or "Download file" to take the changes out.
 6. Click the toolbar button again. The panel closes and the published text is back.
 
-No account is needed. The extension uses the activeTab and scripting permissions and asks for access to no website. It makes no network request and loads no remote code.
+No account is needed. The extension uses the activeTab and scripting permissions and asks for access to no website. It makes no network request of its own and loads no remote code. Closing a review or undoing a change puts the page's own markup back, and Safari may then load an image or a frame of the page again.
 
 The app has the network client entitlement because its window is a WKWebView, which stays blank in the sandbox without it. It loads one local file and opens no connection.
 ```

@@ -84,13 +84,14 @@ On macOS 14.4.1, 31 December 2026, version 0.1.0. "Passed" is always `check.mjs`
 | 5. Second and third click | passed | passed | not tested |
 | 6. `/own` | passed | passed | not tested |
 | 6. The page's own overlay starts after the extension's: only the page's stays | passed | passed | not tested |
+| 6. The same with a saved change: it is downloaded as a file first | passed | passed | not tested |
 | 7. `/blocked` | passed | passed | not tested |
 | 8. `!` and its tooltip, on `about:blank` | passed | passed | not tested |
-| 9. No request to any host after the page has loaded, on `/plain` and `/strict` | passed | passed | not tested |
+| 9. No request to any host at the first start of the extension, and none after the page has loaded, on `/plain` and `/strict` | passed | passed | not tested |
 
 Check 2, refused: the copy button is pressed by a script and not by a user, which WebKit refuses. An `http://` site was not part of the run.
 
-Check 9 sees what the page and the extension's background page load, `fetch` or send with `sendBeacon`, to any host; the run first proves that with a request from each. It does not see WebSocket connections, and it can miss a request made in the first moment after the background page starts. The downloaded file has a `blob:` address in the page's memory and is not counted.
+Check 9 sees what the page and the extension's background page load, `fetch` or send with `sendBeacon`, to any host; the run proves that with a request from each. It does not see WebSocket connections. The downloaded file has a `blob:` address in the page's memory and is not counted.
 
 The app was last built before the newest changes to the shared extension files. Build it again before you test in Safari or upload.
 
@@ -104,8 +105,8 @@ The app: signature, property lists and registration (`pluginkit`) checked, and i
 - **Clipboard.** Writing needs a click and a secure page, so on `http://` sites the overlay shows the text to copy by hand ([WebKit](https://webkit.org/blog/10855/async-clipboard-api/)). Seen working on `localhost`, and the text to copy by hand when WebKit refuses.
 - **Share.** `navigator.share` also needs a click and a secure page ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share)). Only from the docs.
 - **Page policy.** Seen: a policy that forbids scripts, inline styles and connections, with Trusted Types on, stops neither the script nor its styles.
-- **Storage.** Seen: the script runs in an isolated world, where the page cannot see its variables. `localStorage` is the site's, shared with the page; the extension uses only the key `humanfeedback-extension` there. `storage` is not in the permissions, so `browser.storage` is undefined and the agreement page of the Chrome version never opens.
-- **Download.** Seen: the file made in the page is downloaded, although its address is revoked at once. Safari may first ask whether the site can download ([Apple](https://support.apple.com/guide/safari/websites-ibrwe2159f50/mac)). Only from the docs.
+- **Storage.** Seen: the script runs in an isolated world, where the page cannot see its variables. `localStorage` is the site's, shared with the page; the extension uses only the key `humanfeedback-extension` there. A name in the review panel is saved there as it is typed, and stays until it is removed too. `storage` is not in the permissions, so `browser.storage` is undefined and the agreement page of the Chrome version never opens.
+- **Download.** Seen: the file made in the page is downloaded, although its address is revoked at once, and also when the page's own overlay takes over. That was tried right after a click only: without a recent one Safari may treat the download differently. Safari may first ask whether the site can download ([Apple](https://support.apple.com/guide/safari/websites-ibrwe2159f50/mac)). Only from the docs.
 - **Button.** Seen: `setBadgeText` and `setTitle` work per tab. `scripting.executeScript` answers with one object per frame, with `result: null` for a script that returns nothing, and adds `error` when the script fails.
 
 ## iPhone and iPad
