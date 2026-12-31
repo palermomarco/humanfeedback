@@ -201,7 +201,8 @@ describe('review overlay', () => {
       expect(Object.keys(messages).sort(), lang).toEqual(Object.keys(MESSAGES.en).sort());
       for (const [key, text] of Object.entries(MESSAGES.en)) {
         expect(placeholders(messages[key]), `${lang} ${key}`).toEqual(placeholders(text));
-        expect(/\s$/.test(messages[key]), `${lang} ${key} trailing space`).toBe(/\s$/.test(text));
+        // The full-width colon of Japanese carries its own space.
+        expect(/[\s：]$/.test(messages[key]), `${lang} ${key} trailing space`).toBe(/\s$/.test(text));
       }
     }
   });
