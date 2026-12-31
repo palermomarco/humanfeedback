@@ -1,0 +1,10 @@
+:root { color-scheme: light dark; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  box-sizing: border-box; height: 100vh; margin: 0; padding: 0 40px; font: -apple-system-body; cursor: default;
+  -webkit-user-select: none; }
+img { -webkit-user-drag: none; }
+p { margin: 0; text-align: center; }
+ol { margin: 0; padding-left: 20px; }
+li + li { margin-top: 6px; }
+button { font-size: 1em; }
+body.on .setup, body:not(.on) .on, body:not(.off) .off, body:is(.on, .off) .unknown { display: none; }

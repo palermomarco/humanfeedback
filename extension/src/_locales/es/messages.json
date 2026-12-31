@@ -1,0 +1,14 @@
+{
+  "name": { "message": "humanfeedback" },
+  "description": { "message": "Haz clic en textos o imágenes de cualquier página, propón cambios y cópialos como prompt para tu agente de IA, archivo o enlace." },
+  "action": { "message": "Revisar esta página" },
+  "cannotRun": { "message": "humanfeedback no puede funcionar en esta página" },
+  "lang": { "message": "es" },
+  "consentTitle": { "message": "Antes de empezar" },
+  "consentReads": { "message": "humanfeedback lee los textos y las imágenes de una página solo después de que pulses su botón en esa página." },
+  "consentSaves": { "message": "Cuando guardas un cambio o cargas una revisión desde un enlace, conserva en tu navegador la dirección y el título de la página, el texto original, el texto que propones y tus comentarios. Si escribes tu nombre, también lo conserva, ya mientras lo escribes. Estos datos quedan en el almacenamiento del sitio que revisas, que los scripts del sitio pueden leer, hasta que borres los cambios y el nombre en el panel de revisión, o los datos del sitio." },
+  "consentShares": { "message": "Los cambios, y tu nombre con ellos, salen de tu navegador solo cuando los copias, los compartes o descargas el archivo. Si la herramienta humanfeedback del propio sitio se inicia mientras la extensión está en la página, aunque la revisión esté cerrada, la extensión guarda antes tus cambios en un archivo en la carpeta de descargas. Quien tenga el enlace compartido puede leer toda la revisión y la dirección completa de la página. La extensión no envía nada a su desarrollador ni a nadie más." },
+  "consentAgree": { "message": "Aceptar y continuar" },
+  "consentDecline": { "message": "Si no aceptas, cierra esta pestaña. La extensión no hará nada." },
+  "consentDone": { "message": "Listo. Vuelve a tu página y pulsa el botón de humanfeedback." }
+}

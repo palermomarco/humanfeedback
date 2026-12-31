@@ -1,0 +1,14 @@
+{
+  "name": { "message": "humanfeedback" },
+  "description": { "message": "Texte oder Bilder auf jeder Seite anklicken, Änderungen vorschlagen und als Prompt für den KI-Agenten, Datei oder Link kopieren." },
+  "action": { "message": "Diese Seite prüfen" },
+  "cannotRun": { "message": "humanfeedback kann auf dieser Seite nicht ausgeführt werden" },
+  "lang": { "message": "de" },
+  "consentTitle": { "message": "Bevor Sie beginnen" },
+  "consentReads": { "message": "humanfeedback liest Texte und Bilder einer Seite erst, nachdem Sie auf dieser Seite auf die Schaltfläche der Erweiterung geklickt haben." },
+  "consentSaves": { "message": "Wenn Sie eine Änderung speichern oder eine Prüfung aus einem Link laden, legt die Erweiterung in Ihrem Browser die Adresse und den Titel der Seite, den Originaltext, Ihren Textvorschlag und Ihre Kommentare ab. Wenn Sie Ihren Namen eingeben, speichert sie auch diesen, schon während der Eingabe. Diese Daten bleiben im Speicher der geprüften Website, den auch deren Skripte lesen können, bis Sie die Änderungen und den Namen im Prüfbereich oder die Websitedaten löschen." },
+  "consentShares": { "message": "Die Änderungen, und mit ihnen Ihr Name, verlassen Ihren Browser nur, wenn Sie sie kopieren, teilen oder die Datei herunterladen. Startet das humanfeedback der Website selbst, solange die Erweiterung auf der Seite ist, auch bei geschlossener Prüfung, speichert die Erweiterung Ihre Änderungen vorher als Datei im Download-Ordner. Wer den geteilten Link hat, kann die gesamte Prüfung und die vollständige Adresse der Seite lesen. Die Erweiterung sendet nichts an ihren Entwickler oder an andere." },
+  "consentAgree": { "message": "Zustimmen und fortfahren" },
+  "consentDecline": { "message": "Wenn Sie nicht zustimmen, schließen Sie diesen Tab. Die Erweiterung tut dann nichts." },
+  "consentDone": { "message": "Fertig. Gehen Sie zurück zu Ihrer Seite und klicken Sie auf die Schaltfläche von humanfeedback." }
+}
