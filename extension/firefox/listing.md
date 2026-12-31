@@ -44,7 +44,7 @@ Save a change to preview it on the page. Click the toolbar button again to see t
 
 Copy the review as a prompt, download a JSON file or copy a link. The link contains the page’s full address and the entire review. Anyone who has it can read it. To see the proposals on a page without humanfeedback, the recipient needs the extension and must click its button after opening the link.
 
-The extension works on the top page. Firefox blocks extensions on some pages, including browser settings. If a site already runs humanfeedback, the button opens the site's own review tool, which follows that site's settings. If that tool starts during a review, the extension downloads a JSON backup of any saved changes before handing control to the site.
+The extension works on the top page. Firefox blocks extensions on some pages, including browser settings. If a site already runs humanfeedback, the button opens the site's own review tool, which follows that site's settings. If that tool starts while the extension is on the page, even with the review closed, the extension downloads a JSON backup of any saved changes before handing control to the site.
 
 ### Version notes
 
@@ -64,7 +64,7 @@ Salva la modifica per vederla in anteprima. Fai di nuovo clic sul pulsante per t
 
 Puoi copiare la revisione come prompt, scaricare un file JSON o copiare un link. Il link contiene l’indirizzo completo della pagina e tutta la revisione. Chiunque lo riceva può leggerla. Se il sito non usa già humanfeedback, per vedere le proposte sulla pagina serve l’estensione. Dopo aver aperto il link, fai clic sul suo pulsante.
 
-L’estensione agisce sulla pagina principale. Firefox ne impedisce l’uso su alcune pagine, comprese le impostazioni del browser. Se il sito usa già humanfeedback, il pulsante apre lo strumento del sito, che segue le regole del gestore. Se lo strumento del sito si avvia durante la revisione, l’estensione scarica le eventuali modifiche salvate in un file JSON prima di lasciare il controllo al sito.
+L’estensione agisce sulla pagina principale. Firefox ne impedisce l’uso su alcune pagine, comprese le impostazioni del browser. Se il sito usa già humanfeedback, il pulsante apre lo strumento del sito, che segue le regole del gestore. Se lo strumento del sito si avvia mentre l’estensione è attiva sulla pagina, anche a revisione chiusa, l’estensione scarica le eventuali modifiche salvate in un file JSON prima di lasciare il controllo al sito.
 
 ### Note di versione
 
@@ -97,7 +97,7 @@ If you enter a name, it appears in the copied prompt, the downloaded JSON file a
 
 Closing a review or undoing an edit restores the page's original markup. Firefox may reload an image or frame from the address supplied by the page.
 
-If the site already runs humanfeedback, the button opens the site's own tool. The site's settings and privacy policy apply to that tool. If it starts during a review, the extension automatically downloads any saved changes as a JSON file for you. It does not send them to the site.
+If the site already runs humanfeedback, the button opens the site's own tool. The site's settings and privacy policy apply to that tool. If it starts while the extension is on the page, even with the review closed, the extension automatically downloads any saved changes as a JSON file for you. It does not send them to the site.
 
 ### Italiano
 
@@ -109,7 +109,7 @@ Se inserisci il tuo nome, compare nel prompt copiato, nel file JSON scaricato e 
 
 Quando chiudi la revisione o annulli una modifica, l’estensione ripristina il codice originale della pagina. Firefox potrebbe ricaricare un’immagine o un frame dall’indirizzo indicato dalla pagina.
 
-Se il sito usa già humanfeedback, il pulsante apre lo strumento del sito. A quello strumento si applicano le impostazioni e l’informativa sulla privacy del sito. Se si avvia durante la revisione, l’estensione scarica automaticamente le eventuali modifiche salvate in un file JSON per te. Non le invia al sito.
+Se il sito usa già humanfeedback, il pulsante apre lo strumento del sito. A quello strumento si applicano le impostazioni e l’informativa sulla privacy del sito. Se si avvia mentre l’estensione è attiva sulla pagina, anche a revisione chiusa, l’estensione scarica automaticamente le eventuali modifiche salvate in un file JSON per te. Non le invia al sito.
 
 ## Notes for reviewers
 
@@ -117,4 +117,4 @@ No login, service or credentials are needed. Build from the source ZIP root with
 
 Run `node extension/test/pages.mjs 8123` from the source root. Visit `http://localhost:8123/strict`, press the action, edit the heading and save. Add an image comment and a page note. Copy a prompt, download the review or copy a link. In a clean profile with the extension installed, open the link and press the action to load the proposals. On `/own`, the action toggles the page's existing tool. On `/blocked`, the extension ignores the blocked script's endpoint and telemetry attributes.
 
-The extension only processes information locally. The site's scripts can read changes and the optional name in local storage. The name is saved while typing and survives **Clear all** until erased separately or the site's data is cleared. The extension makes no network request of its own. Restoring markup can cause Firefox to reload page resources. Clipboard exports require user action. A late start of the site's own overlay triggers a local JSON backup if there are saved changes. The extension has no server, transmission destination or optional data collection. See Mozilla's [data consent guidance](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) and [add-on policies](https://extensionworkshop.com/documentation/publish/add-on-policies/).
+The extension only processes information locally. The site's scripts can read changes and the optional name in local storage. The name is saved while typing and survives **Clear all** until erased separately or the site's data is cleared. The extension makes no network request of its own. Restoring markup can cause Firefox to reload page resources. Clipboard exports require user action. If the site's overlay starts while the extension is on the page, the extension saves a local JSON backup of any saved changes, even with the review closed. The extension has no server, transmission destination or optional data collection. See Mozilla's [data consent guidance](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) and [add-on policies](https://extensionworkshop.com/documentation/publish/add-on-policies/).
