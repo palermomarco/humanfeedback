@@ -53,13 +53,19 @@ Each change gets a number on the page and a row in the list. When you are done, 
 - As a link that contains the changes. The other person needs the humanfeedback extension to see them.
 - As a JSON file.
 
-Click the button again to close the review and see the published page. Your saved changes, and your name if you enter it, stay in Safari until you clear them.
+Click the button again to close the review and see the published page. Your saved changes stay in Safari until you clear them.
 
 The extension does not change the website for anyone else. It does not publish anything.
 
 Privacy
 
-The extension runs only on the page you are looking at, after you click its button. It has no account, collects no data and makes no network request of its own. Saved changes are kept in the storage of the site you review, which the scripts of that site can read. If you enter your name, it is kept there too, as you type it. All this stays until you clear the changes and the name in the review panel, or clear the site's data.
+The extension runs only on the page you are looking at, after you click its button. It sends nothing to its developer or to anyone else, makes no network request of its own, and has no account.
+
+When you save a change or load a review from a link, the extension saves the page's address and title, the original text, the proposed text and the comments in the storage of the site you review. If you enter your name, it is saved there too, as you type it. The scripts of that site can read all this. "Clear all" removes the changes but not your name: delete the name in the review panel, or clear the site's data.
+
+The prompt, the link and the file contain your name if you entered it. A share link contains the page's full address and the whole review: anyone who has the link can read it.
+
+If the site's own humanfeedback opens while you are reviewing, the extension closes and first saves your changes as a file in your downloads folder. It does not send them to the site.
 
 Closing a review or undoing a change puts the page's own markup back. If it holds an image or a frame, Safari may load it again from the address the page gives.
 
@@ -109,13 +115,19 @@ Ogni modifica ha un numero sulla pagina e una riga nell'elenco. Quando hai finit
 - Come link che contiene le modifiche. Per vederle, l'altra persona deve avere l'estensione humanfeedback.
 - Come file JSON.
 
-Premi di nuovo il pulsante per chiudere la revisione e vedere la pagina pubblicata. Le modifiche salvate, e il tuo nome se lo scrivi, restano in Safari finché non li cancelli.
+Premi di nuovo il pulsante per chiudere la revisione e vedere la pagina pubblicata. Le modifiche salvate restano in Safari finché non le cancelli.
 
 L'estensione non cambia il sito per gli altri. Non pubblica niente.
 
 Privacy
 
-L'estensione funziona solo sulla pagina che stai guardando, dopo che premi il suo pulsante. Non ha account, non raccoglie dati e non fa richieste di rete proprie. Le modifiche salvate restano nella memoria del sito che stai rivedendo, che gli script di quel sito possono leggere. Se scrivi il tuo nome, viene conservato lì anche quello, mentre lo scrivi. Tutto resta finché non cancelli le modifiche e il nome nel pannello di revisione, oppure i dati del sito.
+L'estensione funziona solo sulla pagina che stai guardando, dopo che premi il suo pulsante. Non invia nulla allo sviluppatore né ad altri, non fa richieste di rete proprie e non ha account.
+
+Quando salvi una modifica o carichi una revisione da un link, l'estensione salva l'indirizzo e il titolo della pagina, il testo originale, il testo proposto e i commenti nella memoria del sito che stai rivedendo. Se scrivi il tuo nome, salva lì anche quello, mentre lo scrivi. Gli script di quel sito possono leggere tutto questo. "Cancella tutto" elimina le modifiche ma non il nome: cancella il nome nel pannello di revisione, oppure cancella i dati del sito.
+
+Il prompt, il link e il file contengono il tuo nome, se l'hai scritto. Un link di condivisione contiene l'indirizzo completo della pagina e tutta la revisione: chiunque abbia il link può leggerla.
+
+Se il humanfeedback del sito si apre mentre stai rivedendo, l'estensione si chiude e prima salva le tue modifiche in un file nella cartella dei download. Non le invia al sito.
 
 Quando chiudi una revisione o annulli una modifica, torna il codice originale della pagina. Se contiene un'immagine o un riquadro, Safari può caricarli di nuovo dall'indirizzo indicato dalla pagina.
 
@@ -184,6 +196,8 @@ How to test:
 6. Click the toolbar button again. The panel closes and the published text is back.
 
 No account is needed. The extension uses the activeTab and scripting permissions and asks for access to no website. It makes no network request of its own and loads no remote code. Closing a review or undoing a change puts the page's own markup back, and Safari may then load an image or a frame of the page again.
+
+Saved changes, and the reviewer's name if entered, stay in the storage of the reviewed site; loading a review from a link saves data there too. "Clear all" leaves the name in place. The prompt, the link and the file contain the name if it was entered. A share link contains the page's full address and the whole review, so anyone who has it can read it. If the site's own humanfeedback opens during a review, the extension first saves the changes as a file in the downloads folder.
 
 The app has the network client entitlement because its window is a WKWebView, which stays blank in the sandbox without it. It loads one local file and opens no connection.
 ```

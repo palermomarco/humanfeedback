@@ -71,20 +71,21 @@ Newer versions of Safari can also load `extension/dist/safari` without the app: 
 
 ### What was tested
 
-On macOS 14.4.1, 31 December 2026, version 0.1.0. "Passed" is always `check.mjs`.
+On macOS 14.4.1, 31 December 2026, version 0.1.0, with the shared extension files of commit `ea3fb47`. "Passed" is always `check.mjs`.
 
 | Check | WebKit 17.4.1 (the system's) | WebKit 26.5 (Playwright's build) | Safari |
 |---|---|---|---|
 | 1. Styled overlay, edit, image note, page note, on `/plain` and `/strict` | passed | passed | not tested |
 | 2. Copy prompt | passed | passed | not tested |
 | 2. Text shown and selected when the clipboard is refused, on `/plain` and `/strict` | passed | passed | not tested |
-| 3. Download file, with the changes of that page, on `/plain` and `/strict` | passed | passed | not tested |
+| 3. Download file, with the reviewer's name and the changes of that page, on `/plain` and `/strict` | passed | passed | not tested |
 | 4. Copy share link, open it, see the changes | passed | passed | not tested |
 | 4. Share menu ("Share review") | not tested | not tested | not tested |
 | 5. Second and third click | passed | passed | not tested |
 | 6. `/own` | passed | passed | not tested |
 | 6. The page's own overlay starts after the extension's: only the page's stays | passed | passed | not tested |
 | 6. The same with a saved change: it is downloaded as a file first | passed | passed | not tested |
+| 6. The same with the extension's review closed, and the page's overlay opens by itself | passed | passed | not tested |
 | 7. `/blocked` | passed | passed | not tested |
 | 8. `!` and its tooltip, on `about:blank` | passed | passed | not tested |
 | 9. No request to any host at the first start of the extension, and none after the page has loaded, on `/plain` and `/strict` | passed | passed | not tested |

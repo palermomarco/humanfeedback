@@ -17,11 +17,12 @@ const status = (words) => until(async () => (await page("ui.querySelector('[data
 // A blob: address is the JSON file in the page's own memory, not a request to a host.
 const urls = async () => (await send('requests')).urls.filter((url) => !url.startsWith('blob:'));
 const downloads = async () => (await send('download')).finished.length;
-// The changes in the next file after `before` files.
+// The reviewer and the changes in the next file after `before` files.
 const downloaded = async (before) => {
   const download = await until(async () => (await send('download')).finished[before]);
   assert.ok(download?.path, download?.error ?? 'no download finished');
-  return JSON.parse(readFileSync(download.path, 'utf8')).revisions.map((revision) => [revision.path, revision.original, revision.proposed, revision.comment]);
+  const { reviewer, revisions } = JSON.parse(readFileSync(download.path, 'utf8'));
+  return [reviewer, ...revisions.map((revision) => [revision.path, revision.selector, revision.original, revision.proposed, revision.comment]).sort()];
 };
 const editTitle = () => page(`($('#title').click(), $('#title').textContent = '${FIXED}', ui.querySelector('[data-review-save]').click())`);
 const title = () => page("$('#title').textContent");
@@ -56,6 +57,7 @@ try {
       assert.equal(await page('typeof humanfeedbackToggle'), 'undefined'); // isolated world
       assert.equal(await page("getComputedStyle(ui.querySelector('[data-review-fab]')).backgroundColor"), 'rgb(179, 38, 30)');
       assert.equal(await page("getComputedStyle($('[data-review-host]')).height"), '0px');
+      await page("((name) => { name.value = 'Ann Reviewer'; name.dispatchEvent(new Event('input', { bubbles: true })); })(ui.querySelector('[data-review-reviewer]'))");
       await editTitle();
       await page("($('#image').click(), ui.querySelector('[data-review-comment]').value = 'A brighter photo', ui.querySelector('[data-review-save]').click())");
       await click('[data-review-note]');
@@ -67,7 +69,7 @@ try {
       await click('[data-review-copy-prompt]');
       assert.equal(await status('Prompt copied.'), true);
       const { text } = await send('pasteboard');
-      for (const words of [TYPO, FIXED, 'A brighter photo', 'Add the address']) assert.ok(text.includes(words), words);
+      for (const words of ['Ann Reviewer', TYPO, FIXED, 'A brighter photo', 'Add the address']) assert.ok(text.includes(words), words);
     });
     await check(`2 ${path}: clipboard refused, the prompt is shown and selected`, async () => {
       await page("(navigator.clipboard.writeText('something else'), 0)"); // or a second copy of the prompt would not show
@@ -83,7 +85,7 @@ try {
     await check(`3 ${path}: JSON file downloaded`, async () => {
       const before = await downloads();
       await click('[data-review-download]');
-      assert.deepEqual((await downloaded(before)).sort(), [[path, '', '', 'A brighter photo'], [path, '', '', 'Add the address'], [path, TYPO, FIXED, '']].sort());
+      assert.deepEqual(await downloaded(before), ['Ann Reviewer', [path, '#image', '', '', 'A brighter photo'], [path, '#title', TYPO, FIXED, ''], [path, null, '', '', 'Add the address']]);
     });
     await check(`5 ${path}: second click restores the page, third shows the changes`, async () => {
       await press(false);
@@ -124,23 +126,42 @@ try {
     await page("(document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: '/overlay.js' })), $('[data-review-host]').id = 'extension', 0)");
     assert.equal(await until(() => page("!$('#extension') && document.querySelectorAll('[data-review-host]').length === 1")), true);
     assert.equal(await isOn(), true);
+    assert.equal(await page("ui.querySelector('[data-review-fab]').getAttribute('aria-expanded')"), 'true');
   };
-  const before = await downloads();
-  await check("6 the page's own overlay starts after the extension's: only the page's stays, open", async () => {
+  const startOnPlain = async () => {
     await open(`${site.origin}/plain`);
+    await page('(localStorage.clear(), sessionStorage.clear())'); // the page's overlay remembers there that it was open
     await press(true);
-    await pageStarts();
-  });
-  await check('6 the same with a saved change: it is downloaded first, in the only new file', async () => {
-    await open(`${site.origin}/plain`);
-    await press(true);
-    await editTitle();
-    await pageStarts();
-    assert.deepEqual(await downloaded(before), [['/plain', TYPO, FIXED, '']]);
+  };
+  const handedOver = async (before) => {
+    assert.deepEqual((await downloaded(before)).slice(1), [['/plain', '#title', TYPO, FIXED, '']]);
     assert.equal(await downloads(), before + 1);
     assert.equal(await title(), TYPO);
+  };
+  await check("6 the page's own overlay starts after the extension's: only the page's stays, open", async () => {
+    const before = await downloads();
+    await startOnPlain();
+    await pageStarts();
+    assert.equal(await downloads(), before);
   });
-  await page('localStorage.clear()');
+  await check('6 the same with a saved change: it is downloaded first, in the only new file', async () => {
+    const before = await downloads();
+    await startOnPlain();
+    await editTitle();
+    await pageStarts();
+    await handedOver(before);
+  });
+  await check("6 the same with the extension's review closed, and the page's overlay opens by itself", async () => {
+    const before = await downloads();
+    await startOnPlain();
+    await editTitle();
+    await click('[data-review-fab]');
+    assert.equal(await isOn(), false);
+    await page("sessionStorage.setItem('review-overlay:on', '1')");
+    await pageStarts();
+    await handedOver(before);
+  });
+  await page('(localStorage.clear(), sessionStorage.clear())');
   await check('7 /blocked: starts, and obeys no setting of the page', async () => {
     await open(`${site.origin}/blocked`);
     await press(true);
