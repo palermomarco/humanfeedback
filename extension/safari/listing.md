@@ -8,7 +8,7 @@ Drafts for App Store Connect, Mac app, version 0.1.0. Limits and rules were read
 |---|---|
 | Platform | macOS |
 | Name (30 characters) | humanfeedback. Whether it is free shows only when the app record is made |
-| Primary language | English (U.S.). Add Italian as a second language |
+| Primary language | English (U.S.). Add Italian as a second language. Apple asks for one language only. The app itself is also in Spanish, French, German and Brazilian Portuguese, and people there see the English listing until it is translated |
 | Bundle ID | `dev.humanfeedback.safari`. Marco confirms it. It cannot change after the first upload |
 | SKU | `humanfeedback-safari` |
 | Primary category | Developer Tools. The app says the same |
@@ -189,6 +189,6 @@ The app has the network client entitlement because its window is a WKWebView, wh
 Two ways, both with a paid Apple Developer Program membership.
 
 1. **Xcode**, with the app in this folder: see "Build" in [README.md](README.md). Apple's [table of supported versions](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) accepts Mac apps built with Xcode 6 or later and uploaded with Xcode 14 or later, so Xcode 15.4 is enough. The [requirement for Xcode 26](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) names the SDKs for iOS, iPadOS, tvOS, visionOS and watchOS, not macOS, but its first words are "Apps uploaded to App Store Connect", so only an upload settles it. Xcode 26 needs [macOS 15.6 or later](https://developer.apple.com/support/xcode/).
-2. **The packager in App Store Connect**, without Xcode or a Mac: upload the files of `extension/dist/safari` (the build also makes a zip) and Apple [makes the app](https://developer.apple.com/documentation/safariservices/packaging-and-distributing-safari-web-extensions-with-app-store-connect). The app in this folder, with its Italian text, is then not used, and the two notes above about its window and its entitlement have to go. Not tried.
+2. **The packager in App Store Connect**, without Xcode or a Mac: upload the files of `extension/dist/safari` (the build also makes a zip) and Apple [makes the app](https://developer.apple.com/documentation/safariservices/packaging-and-distributing-safari-web-extensions-with-app-store-connect). The app in this folder, with its texts in six languages, is then not used, and the two notes above about its window and its entitlement have to go. Not tried.
 
 The first way is the one prepared here. The second is the way out if Apple refuses Xcode 15.4.

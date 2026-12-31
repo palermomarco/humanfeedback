@@ -57,7 +57,7 @@ try {
     });
     await check(`4 ${path}: link copied, inert without the button, shows the changes with it`, async () => {
       await click('[data-review-share]');
-      assert.equal(await status('Link copied.'), true);
+      assert.equal(await status('To see the changes, the other person needs the humanfeedback extension.'), true);
       const { text } = await send('pasteboard');
       assert.match(text, /#review=z/); // compressed
       await page('localStorage.clear()'); // the link has to bring the changes

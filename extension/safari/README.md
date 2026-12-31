@@ -1,6 +1,6 @@
 # Safari
 
-A Mac app that carries the extension: Safari installs extensions only from an app. The app has one window that says how to turn the extension on, in English and Italian. It is not signed for distribution and not in the App Store yet.
+A Mac app that carries the extension: Safari installs extensions only from an app. The app has one window that says how to turn the extension on, in English (the default), Italian, Spanish, French, German and Brazilian Portuguese. It is not signed for distribution and not in the App Store yet.
 
 Read [../README.md](../README.md) first. It describes the code all browsers share.
 
@@ -34,7 +34,7 @@ The team id and the build number go to `extension/dist/safari.xcconfig`, which g
 | `listing.md` | Texts and answers for App Store Connect |
 | `store/` | App Store pictures and the script that makes them |
 
-**Why the project is committed.** Apple's converter (`safari-web-extension-converter`, now called `safari-web-extension-packager`) could make it on every build instead. Its output depends on the Xcode version, holds absolute paths and the name of the Mac's user, ignores part of the bundle identifier it is given (15.4 turned `dev.humanfeedback.safari` into `dev.humanfeedback.humanfeedback`), and scales a 128 pixel icon up to 1024. The texts and the icon of the app would have to be patched in each time. The committed project started from that output and is about 20 small files.
+**Why the project is committed.** Apple's converter (`safari-web-extension-converter`, now called `safari-web-extension-packager`) could make it on every build instead. Its output depends on the Xcode version, holds absolute paths and the name of the Mac's user, ignores part of the bundle identifier it is given (15.4 turned `dev.humanfeedback.safari` into `dev.humanfeedback.humanfeedback`), and scales a 128 pixel icon up to 1024. The texts and the icon of the app would have to be patched in each time. The committed project started from that output and is about 30 small files.
 
 **Bundle identifier.** `dev.humanfeedback.safari`, and `dev.humanfeedback.safari.Extension` for the extension. This is a proposal from the domain `humanfeedback.dev`. It cannot change after the first upload.
 
@@ -89,7 +89,7 @@ On macOS 14.4.1, 31 December 2026, version 0.1.0. "Passed" is always `check.mjs`
 
 Check 9 sees requests to the test server only, not to other hosts.
 
-The app: signature, property lists and registration (`pluginkit`) checked, and its page rendered in both languages. Not tested: whether it shows the right state once Safari knows the extension, and its button.
+The app: signature, property lists and registration (`pluginkit`) checked, and its page rendered in all six languages. The Spanish, French, German and Portuguese texts were not read by a native speaker. Not tested: whether it shows the right state once Safari knows the extension, and its button.
 
 ## How Safari behaves
 
