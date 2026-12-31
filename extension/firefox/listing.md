@@ -6,10 +6,10 @@ Use the [submission guide](https://extensionworkshop.com/documentation/publish/s
 | --- | --- |
 | Distribution | On this site (listed on addons.mozilla.org) |
 | Type and platform | Extension for Firefox desktop, all desktop operating systems, minimum 153.0. No Android |
-| Name in both locales | humanfeedback |
+| Name in all locales | humanfeedback |
 | Preferred URL slug | `humanfeedback`, subject to availability |
 | Version | 0.1.0 |
-| Default language and translation | English (US), Italian |
+| Package languages | English (default), Italian, Spanish, French, German and Brazilian Portuguese (`pt_BR`) |
 | Category | Web Development. Leave the second category empty |
 | Homepage | https://github.com/palermomarco/humanfeedback |
 | Support email | Marco fills this in |
@@ -22,6 +22,12 @@ Use the [submission guide](https://extensionworkshop.com/documentation/publish/s
 | Privacy policy | Include the text below |
 | Data collection | None required, none optional. No analytics, account, advertising, tracking or remote processing by the extension |
 | Permissions | `activeTab` grants access to the selected tab after a click. `scripting` runs the packaged overlay there. No host permissions |
+
+## Localized listing fields
+
+On first upload, AMO [reads the manifest name and uses its description as the summary](https://github.com/mozilla/addons-server/blob/e35b703540c8a9decaa104ac0e767e2e4a991fc2/src/olympia/files/utils.py#L415-L424). It [resolves these fields for each supported locale](https://github.com/mozilla/addons-server/blob/e35b703540c8a9decaa104ac0e767e2e4a991fc2/src/olympia/addons/models.py#L996-L1056) from the packaged [messages files](https://github.com/mozilla/addons-server/blob/e35b703540c8a9decaa104ac0e767e2e4a991fc2/src/olympia/files/utils.py#L1124-L1164). Check the imported values in the submission form. Spanish, French, German and Brazilian Portuguese names and summaries should already be present. Keep the imported values or edit them in AMO. The English and Italian summaries below are suggested replacements.
+
+Enter the long descriptions and screenshot captions separately. This draft provides those in English and Italian only. Import behavior was checked against Mozilla's server code without uploading the extension.
 
 ## English (US)
 

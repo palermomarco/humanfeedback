@@ -39,7 +39,7 @@ node extension/firefox/check.mjs "/path/to/Firefox.app/Contents/MacOS/firefox"
 
 Pass a trusted executable, for example `/usr/bin/firefox` on Linux. The check builds the extension, serves the fixtures on loopback and launches headless Firefox with a new temporary profile. It enables Marionette system access only for that child process to operate the pinned action, inspect Firefox's clipboard and observe HTTP channels. Page clicks, typing and paste use WebDriver input actions. The test removes its profile and downloads on exit and returns a nonzero status on failure.
 
-All nine [shared checks](../README.md) passed on Firefox **162.0.2** and **153.9.0 ESR** on macOS, with the English builds.
+All nine [shared checks](../README.md) passed on Firefox **162.0.2** and **153.9.0 ESR** on macOS, with English browser builds and the six-locale extension built from humanfeedback 0.4.1.
 
 - Both `/plain` and `/strict` used constructable stylesheets in the document and shadow root. The test checks the dock position and edit outline, Trusted Types enforcement on `/strict`, plain-text paste, image and page notes, prompt clipboard contents and downloaded JSON. A separate diagnostic build on 162.0.2 forced the two `<style>` fallbacks on `/strict`. Both applied.
 - Firefox produced a compressed `#review=z` link. The test clears site storage, opens a new tab and checks all three changes load after activation. It also checks reapplication after a DOM update and marker changes on same-document navigation.
@@ -65,12 +65,12 @@ npx --yes web-ext@10.10.0 lint --source-dir extension/dist/firefox
 
 Version 0.1.0 produced zero errors, zero notices and five `UNSAFE_VAR_ASSIGNMENT` warnings. Each concerns a dynamic `innerHTML` assignment in the generated content script.
 
-| Line | Reason to inspect | Source of the value |
+| Function | Reason to inspect | Source of the value |
 | --- | --- | --- |
-| 300 | Restore the original markup | The same element's saved HTML from the current page |
-| 999 | Cancel an edit | The same element's pre-edit snapshot |
-| 1036 | Build the editor | Fixed template and escaped labels |
-| 1230 | Render the revision list | Escaped values, including paths, IDs and review text. Imported paths must be local |
-| 1561 | Build the main panel | Fixed template with escaped labels and reviewer name |
+| `restoreOriginal` | Restore the original markup | The same element's saved HTML from the current page |
+| `endEdit` | Cancel an edit | The same element's pre-edit snapshot |
+| `openEditPanel` | Build the editor | Fixed template and escaped labels |
+| `renderList` | Render the revision list | Escaped values, including paths, IDs and review text. Imported paths must be local |
+| `renderMainPanel` | Build the main panel | Fixed template with escaped labels and reviewer name |
 
 The first two reparse page-controlled markup. This can recreate elements or handlers. Neither restores HTML supplied in a review link. Proposed text is applied with `textContent`. Review these sites again if the shared overlay changes. The two npm deprecation messages for `whatwg-encoding` and `eslint` came from the transient lint toolchain. Neither is shipped.
