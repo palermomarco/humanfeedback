@@ -14,6 +14,8 @@ const isOn = () => page("document.documentElement.classList.contains('review-on'
 const press = async (on) => { await send('press'); assert.equal(await until(async () => (await isOn()) === on), true, `the button did not turn the overlay ${on ? 'on' : 'off'}`); };
 const click = (selector) => page(`ui.querySelector('${selector}').click()`);
 const status = (words) => until(async () => (await page("ui.querySelector('[data-review-status]').textContent")).includes(words));
+// A blob: address is the JSON file in the page's own memory, not a request to a host.
+const urls = async () => (await send('requests')).urls.filter((url) => !url.startsWith('blob:'));
 const title = () => page("$('#title').textContent");
 const TYPO = 'Fresh bread, baked evry morning';
 const FIXED = 'Fresh bread, baked every morning';
@@ -22,9 +24,22 @@ try {
   console.log(`WebKit ${started.webkit}, permissions ${started.permissions}, errors: ${started.errors.join('; ') || 'none'}`);
   assert.equal(started.loaded, true);
 
+  await check('  requests to any host are seen, from the page and from the background page', async () => {
+    await open(`${site.origin}/plain`);
+    await press(true);
+    await page("(fetch('http://page.invalid/').catch(() => {}), 0)");
+    await page("(fetch('http://background.invalid/').catch(() => {}), 0)", 'background');
+    const seen = async (url) => (await urls()).includes(url);
+    assert.equal(await until(async () => await seen('http://page.invalid/') && await seen('http://background.invalid/')), true);
+  });
+  await check('  no storage API, so the agreement page of Chrome cannot open', async () => {
+    assert.equal(await page('typeof (globalThis.browser ?? globalThis.chrome).storage', 'background'), 'undefined');
+  });
+
   for (const path of ['/plain', '/strict']) {
     await open(site.origin + path);
-    const before = site.requests.length;
+    let loaded = (await urls()).length; // what the page itself asked for
+    const later = [];
     await check(`1 ${path}: styled overlay, text edit, image note, page note`, async () => {
       await press(true);
       assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
@@ -36,6 +51,7 @@ try {
       await click('[data-review-note]');
       await page("(ui.querySelector('[data-review-note-input]').value = 'Add the address', ui.querySelector('[data-review-note-save]').click())");
       assert.equal(await page("ui.querySelectorAll('[data-review-item]').length"), 3);
+      assert.deepEqual(await page('Object.keys(localStorage)'), ['humanfeedback-extension']);
     });
     await check(`2 ${path}: prompt on the pasteboard`, async () => {
       await click('[data-review-copy-prompt]');
@@ -43,10 +59,22 @@ try {
       const { text } = await send('pasteboard');
       for (const words of [TYPO, FIXED, 'A brighter photo', 'Add the address']) assert.ok(text.includes(words), words);
     });
+    await check(`2 ${path}: clipboard refused, the prompt is shown and selected`, async () => {
+      const before = await send('pasteboard');
+      await page("ui.querySelector('[data-review-copy-prompt]').click()", 'no gesture');
+      assert.equal(await status('Copy the selected text.'), true);
+      const { text, selected } = await page("(({ value, selectionStart, selectionEnd }) => ({ text: value, selected: value.slice(selectionStart, selectionEnd) }))(ui.querySelector('[data-review-copy-fallback]'))");
+      assert.ok(text.includes(FIXED));
+      assert.equal(selected, text);
+      assert.deepEqual(await send('pasteboard'), before);
+    });
     await check(`3 ${path}: JSON file downloaded`, async () => {
+      const before = (await send('download')).finished.length;
       await click('[data-review-download]');
-      const file = await until(async () => { try { return JSON.parse(readFileSync((await send('download')).path, 'utf8')); } catch { return null; } });
-      assert.equal(file?.revisions.length, 3);
+      const download = await until(async () => (await send('download')).finished[before]);
+      assert.ok(download?.path, download?.error ?? 'no download finished');
+      const { revisions } = JSON.parse(readFileSync(download.path, 'utf8'));
+      assert.deepEqual(revisions.map((revision) => revision.path), [path, path, path]);
     });
     await check(`5 ${path}: second click restores the page, third shows the changes`, async () => {
       await press(false);
@@ -61,24 +89,34 @@ try {
       const { text } = await send('pasteboard');
       assert.match(text, /#review=z/); // compressed
       await page('localStorage.clear()'); // the link has to bring the changes
+      later.push(...(await urls()).slice(loaded));
       await open(text);
+      loaded = (await urls()).length;
       assert.equal(await title(), TYPO);
       await press(true);
       assert.equal(await until(async () => (await title()) === FIXED), true);
     });
-    await check(`9 ${path}: no request from the extension`, async () => {
-      assert.deepEqual(site.requests.slice(before).filter((asked) => asked !== path && asked !== '/pixel.svg'), []);
+    await check(`9 ${path}: no request to any host after the page has loaded`, async () => {
+      later.push(...(await urls()).slice(loaded));
+      assert.deepEqual(later, []);
     });
     await page('localStorage.clear()');
   }
 
   await check("6 /own: the page's own overlay, never a second one", async () => {
     await open(`${site.origin}/own`);
-    await until(() => page("Boolean($('[data-review-host]'))"));
+    assert.equal(await until(() => page("Boolean($('[data-review-host]'))")), true);
     for (const on of [true, false]) {
       await press(on);
       assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
     }
+  });
+  await check("6 the page's own overlay starts after the extension's: only the page's stays, open", async () => {
+    await open(`${site.origin}/plain`);
+    await press(true);
+    await page("(document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: '/overlay.js' })), $('[data-review-host]').id = 'extension', 0)");
+    assert.equal(await until(() => page("!$('#extension') && document.querySelectorAll('[data-review-host]').length === 1")), true);
+    assert.equal(await isOn(), true);
   });
   await check('7 /blocked: starts, and obeys no setting of the page', async () => {
     await open(`${site.origin}/blocked`);

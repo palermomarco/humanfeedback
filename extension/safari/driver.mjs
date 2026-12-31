@@ -17,14 +17,15 @@ export async function drive() {
   createInterface({ input: child.stdout }).on('line', (line) => waiting.shift().resolve(JSON.parse(line)));
   child.on('exit', () => { while (waiting.length) waiting.shift().reject(new Error('check.m stopped')); });
   child.stdin.on('error', () => {}); // reported by the exit above
-  const send = (name, value) => new Promise((resolve, reject) => {
+  const send = (name, value, as) => new Promise((resolve, reject) => {
     if (child.exitCode !== null || child.signalCode) { reject(new Error('check.m stopped')); return; }
     waiting.push({ resolve, reject });
-    child.stdin.write(`${JSON.stringify({ do: name, value })}\n`);
+    child.stdin.write(`${JSON.stringify({ do: name, value, as })}\n`);
   });
   // Runs in the page's own world, like a script of the page. `ui` is the shadow root of the overlay.
-  const page = async (code) => {
-    const { value, error } = await send('eval', `(() => { const $ = (s) => document.querySelector(s); const ui = $('[data-review-host]')?.shadowRoot; return JSON.stringify({ value: (${code}) }); })()`);
+  // `as`: 'no gesture' (not a click of the user) or 'background' (the extension's background page).
+  const page = async (code, as) => {
+    const { value, error } = await send('eval', `(() => { const $ = (s) => document.querySelector(s); const ui = $('[data-review-host]')?.shadowRoot; return JSON.stringify({ value: (${code}) }); })()`, as);
     if (error) throw new Error(`${code}: ${error}`);
     return JSON.parse(value).value;
   };
@@ -37,7 +38,7 @@ export async function drive() {
   };
   const open = async (url) => {
     await send('open', url);
-    await until(() => page(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`));
+    if (!await until(() => page(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`))) throw new Error(`${url} did not load`);
   };
   const started = await send('start', build('safari').out);
   return { send, page, until, open, started, close: () => { child.kill(); rmSync(folder, { recursive: true, force: true }); } };

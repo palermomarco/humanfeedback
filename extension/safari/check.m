@@ -19,6 +19,9 @@
 - (void)didActivateTab:(id)tab previousActiveTab:(id)previous;
 - (void)performActionForTab:(id)tab;
 - (id)actionForTab:(id)tab;
+- (WKWebView *)_backgroundWebView;
+- (void)_setResourceLoadDelegate:(id)delegate;
+- (void)_evaluateJavaScriptWithoutUserGesture:(NSString *)code completionHandler:(void (^)(id, NSError *))done;
 - (NSString *)badgeText;
 - (NSString *)label;
 - (id)nonPersistentConfiguration;
@@ -49,8 +52,9 @@ static NSPasteboard *general(id self, SEL command) { return pasteboard; }
 @property Tab *tab;
 @property NSMutableArray<Tab *> *tabs;
 @property id<Runtime> controller, context;
-@property NSString *folder, *download;
-@property NSMutableArray *prompts;
+@property NSString *folder;
+@property NSMutableArray *prompts, *requests, *downloads; // each only grows
+@property NSMapTable *destinations;
 @end
 static Driver *driver;
 
@@ -79,8 +83,22 @@ static Driver *driver;
 }
 - (void)webView:(WKWebView *)view navigationAction:(WKNavigationAction *)action didBecomeDownload:(WKDownload *)download { download.delegate = self; }
 - (void)download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)response suggestedFilename:(NSString *)name completionHandler:(void (^)(NSURL *))done {
-    self.download = [self.folder stringByAppendingPathComponent:name];
-    done([NSURL fileURLWithPath:self.download]);
+    // Its own folder: two downloads of one day have the same name.
+    NSString *folder = [self.folder stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    [self.destinations setObject:[folder stringByAppendingPathComponent:name] forKey:download];
+    done([NSURL fileURLWithPath:[self.destinations objectForKey:download]]);
+}
+- (void)downloadDidFinish:(WKDownload *)download { [self.downloads addObject:@{@"path": [self.destinations objectForKey:download]}]; }
+- (void)download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NSData *)data { [self.downloads addObject:@{@"error": error.description}]; }
+
+// Every request of the tabs and of the background page, to any host, also one that fails.
+- (void)webView:(WKWebView *)view resourceLoad:(id)load didSendRequest:(NSURLRequest *)request { [self.requests addObject:request.URL.absoluteString]; }
+// The background page comes and goes, so this runs at every use of it.
+- (WKWebView *)background {
+    WKWebView *view = [self.context _backgroundWebView];
+    [(id<Runtime>)view _setResourceLoadDelegate:self];
+    return view;
 }
 
 - (void)start:(NSString *)extensionFolder {
@@ -114,6 +132,7 @@ static Driver *driver;
     self.tab = [Tab new];
     self.tab.webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1280, 800) configuration:configuration];
     self.tab.webView.navigationDelegate = self;
+    [(id<Runtime>)self.tab.webView _setResourceLoadDelegate:self];
     [self.tabs addObject:self.tab];
     self.window.contentView = self.tab.webView;
     [self.controller didOpenTab:self.tab];
@@ -126,21 +145,23 @@ static Driver *driver;
     NSString *name = command[@"do"], *value = command[@"value"];
     if ([name isEqualToString:@"start"]) [self start:value];
     else if ([name isEqualToString:@"open"]) [self open:value];
-    else if ([name isEqualToString:@"press"]) { [self.context performActionForTab:self.tab]; answer(@{}); }
+    else if ([name isEqualToString:@"press"]) { [self.context performActionForTab:self.tab]; [self background]; answer(@{}); }
     else if ([name isEqualToString:@"button"]) {
         id<Runtime> action = [self.context actionForTab:self.tab];
         answer(@{@"badge": action.badgeText ?: @"", @"label": action.label ?: @"", @"prompts": self.prompts});
     } else if ([name isEqualToString:@"pasteboard"]) answer(@{@"text": [pasteboard stringForType:NSPasteboardTypeString] ?: @""});
-    else if ([name isEqualToString:@"download"]) answer(@{@"path": self.download ?: @""});
+    else if ([name isEqualToString:@"download"]) answer(@{@"finished": self.downloads});
+    else if ([name isEqualToString:@"requests"]) answer(@{@"urls": self.requests});
     else if ([name isEqualToString:@"picture"]) {
         [self.tab.webView takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
             NSBitmapImageRep *bitmap = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
             answer(@{@"written": @([[bitmap representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor: @0.9}] writeToFile:value atomically:YES])});
         }];
     } else if ([name isEqualToString:@"eval"]) {
-        [self.tab.webView evaluateJavaScript:value completionHandler:^(id result, NSError *error) {
-            answer(@{@"value": result ?: NSNull.null, @"error": error.description ?: @""});
-        }];
+        void (^done)(id, NSError *) = ^(id result, NSError *error) { answer(@{@"value": result ?: NSNull.null, @"error": error.description ?: @""}); };
+        // evaluateJavaScript counts as a click of the user.
+        if ([command[@"as"] isEqualToString:@"no gesture"]) [(id<Runtime>)self.tab.webView _evaluateJavaScriptWithoutUserGesture:value completionHandler:done];
+        else [[command[@"as"] isEqualToString:@"background"] ? [self background] : self.tab.webView evaluateJavaScript:value completionHandler:done];
     }
 }
 @end
@@ -162,6 +183,9 @@ int main(int argc, char **argv) {
         driver.folder = @(argv[1]);
         driver.tabs = [NSMutableArray array];
         driver.prompts = [NSMutableArray array];
+        driver.requests = [NSMutableArray array];
+        driver.downloads = [NSMutableArray array];
+        driver.destinations = [NSMapTable strongToStrongObjectsMapTable];
         driver.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(-4000, -4000, 1280, 800) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
         [driver.window orderBack:nil];
         dispatch_async(dispatch_get_global_queue(0, 0), ^{
