@@ -193,6 +193,34 @@ try {
     await press(true);
     assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
   });
+  await check('5 the page moves the overlay to a new <body>, and drops it there later: the extension goes on, then stops', async () => {
+    await startOnPlain();
+    await page("((body) => { body.append(...document.body.childNodes); document.body.replaceWith(body); })(document.createElement('body'))");
+    assert.equal(await isOn(), true);
+    await page("$('[data-review-host]').remove()");
+    assert.equal(await until(async () => !(await isOn())), true);
+  });
+  await check("6 the page's own overlay has a change to the same text: that one is shown, then the published text", async () => {
+    const before = await downloads();
+    await startOnPlain();
+    await page(`(sessionStorage.setItem('review-overlay:on', '1'), localStorage.setItem('review-overlay', JSON.stringify({ revisions: [{ id: 'a', path: '/plain', selector: '#title', original: '${TYPO}', proposed: 'Title by the site', comment: '' }] })), 0)`);
+    await editTitle();
+    await pageStarts();
+    assert.deepEqual((await downloaded(before)).slice(1), [['/plain', '#title', TYPO, FIXED, '']]);
+    assert.equal(await until(async () => (await title()) === 'Title by the site'), true);
+    await click('[data-review-fab]');
+    assert.equal(await title(), TYPO);
+  });
+  await check('7 a review key in the address stays there and is not stored', async () => {
+    for (const param of ['review_key', 'humanfeedback-extension-key']) {
+      await open(`${site.origin}/plain?${param}=secret`);
+      await page('localStorage.clear()');
+      await press(true);
+      await editTitle();
+      assert.equal(await page('location.search'), `?${param}=secret`);
+      assert.equal(await page("localStorage.getItem('humanfeedback-extension').includes('secret')"), false);
+    }
+  });
   await page('(localStorage.clear(), sessionStorage.clear())');
   await check('7 /blocked: starts, and obeys no setting of the page', async () => {
     await open(`${site.origin}/blocked`);
