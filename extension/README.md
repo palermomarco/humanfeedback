@@ -37,7 +37,7 @@ The build writes `extension/dist/<browser>/` (load it unpacked) and a zip of it.
 
 Rules for every change:
 
-- `content.js` runs in the extension's isolated world. The page's policy does not apply there and the page cannot reach it.
+- `content.js` runs in the extension's isolated world, never in the page's own.
 - Permissions are `activeTab` and `scripting`. No host permissions, no content script that runs by itself, no web accessible files.
 - No network request and no code from outside the package. The page's `data-review-*` settings are ignored, telemetry included.
 - `src/overlay.js` is shared with the script tag. Change it only when the extension cannot work otherwise.
