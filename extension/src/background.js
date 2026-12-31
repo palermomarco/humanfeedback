@@ -4,7 +4,9 @@ const api = globalThis.browser ?? globalThis.chrome;
 api.action.onClicked.addListener(async (tab) => {
   try {
     const [result] = await api.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-    if (result?.error) throw result.error; // Firefox reports a script error here instead of rejecting
+    // Firefox does not reject: a page that takes no script gives no result, a script error is in the result.
+    if (!result) throw new Error('No frame accepted the script');
+    if (result.error) throw result.error;
   } catch (error) {
     // Browser pages, extension stores and some viewers refuse scripts: say so on the button of that tab.
     console.warn('humanfeedback:', error);

@@ -120,6 +120,37 @@ describe('extension content script', () => {
   });
 });
 
+describe('extension toolbar button', () => {
+  const background = readFileSync(new URL('../extension/src/background.js', import.meta.url), 'utf8');
+  const press = async (executeScript: () => Promise<unknown[]>) => {
+    let clicked: (tab: { id: number }) => Promise<void>;
+    const action = {
+      onClicked: { addListener: (listener: typeof clicked) => { clicked = listener; } },
+      setBadgeText: vi.fn(async () => {}),
+      setTitle: vi.fn(async () => {}),
+    };
+    new Function('browser', 'console', background.replace('globalThis.browser', 'browser'))(
+      { action, scripting: { executeScript }, i18n: { getMessage: (key: string) => key } }, { warn: () => {} });
+    await clicked!({ id: 7 });
+    return action;
+  };
+
+  it.each([
+    ['the browser refuses', async () => { throw new Error('refused'); }],
+    ['no frame takes the script (Firefox)', async () => []],
+    ['the script fails (Firefox)', async () => [{ frameId: 0, error: new Error('failed') }]],
+  ])('says so when %s', async (_name, executeScript) => {
+    const action = await press(executeScript);
+    expect(action.setBadgeText).toHaveBeenCalledWith({ tabId: 7, text: '!' });
+    expect(action.setTitle).toHaveBeenCalledWith({ tabId: 7, title: 'cannotRun' });
+  });
+
+  it('says nothing when the script ran', async () => {
+    const action = await press(async () => [{ frameId: 0, result: null }]);
+    expect(action.setBadgeText).not.toHaveBeenCalled();
+  });
+});
+
 describe('extension build', () => {
   it('packages the whole overlay and nothing that loads code', () => {
     expect(code).toContain(overlay.match(/VERSION = '[^']+'/)![0]);
