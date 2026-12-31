@@ -161,6 +161,38 @@ try {
     await pageStarts();
     await handedOver(before);
   });
+  await check('6 the same, and the page removes the overlay of the extension at that moment', async () => {
+    const before = await downloads();
+    await startOnPlain();
+    await editTitle();
+    await click('[data-review-fab]');
+    await page("sessionStorage.setItem('review-overlay:on', '1')");
+    // As a classic script: with a module the page would be without any overlay for a moment.
+    await page("(fetch('/overlay.js').then((file) => file.text()).then((code) => { $('[data-review-host]').remove(); (0, eval)(`(() => { ${code.replace(/^export /gm, '')} })()`); }), 0)");
+    await handedOver(before);
+    assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
+    assert.equal(await page("ui.querySelector('[data-review-fab]').getAttribute('aria-expanded')"), 'true');
+  });
+  await check('5 closed and opened with its own button: the text of the page as it is now', async () => {
+    await startOnPlain();
+    await page("$('#title').click()");
+    assert.equal(await page("ui.querySelector('[data-review-orig]').textContent"), TYPO);
+    await click('[data-review-fab]');
+    await page("$('#title').textContent = 'Updated by the site'");
+    await click('[data-review-fab]');
+    await page("$('#title').click()");
+    assert.equal(await page("ui.querySelector('[data-review-orig]').textContent"), 'Updated by the site');
+  });
+  await check('5 the page replaces its <body>: the extension stops and leaves clicks alone, the button starts it again', async () => {
+    await startOnPlain();
+    const clickPasses = () => page("$('#image').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))");
+    assert.equal(await clickPasses(), false);
+    await page('(document.body.replaceWith(document.createElement(\'body\')), document.body.append(Object.assign(new Image(), { id: \'image\', alt: \'Bread\' })), 0)');
+    assert.equal(await until(async () => !(await isOn())), true);
+    assert.equal(await clickPasses(), true);
+    await press(true);
+    assert.equal(await page("document.querySelectorAll('[data-review-host]').length"), 1);
+  });
   await page('(localStorage.clear(), sessionStorage.clear())');
   await check('7 /blocked: starts, and obeys no setting of the page', async () => {
     await open(`${site.origin}/blocked`);
@@ -173,7 +205,7 @@ try {
     assert.deepEqual(await send('button'), { badge: '', label: 'Review this page', prompts: [] });
   });
   await check('8 a page that takes no script: "!" and the reason', async () => {
-    await send('open', 'about:blank');
+    await open('about:blank'); // a press before it has loaded goes to the page before
     await send('press');
     const button = await until(async () => { const now = await send('button'); return now.badge && now; });
     assert.equal(button?.badge, '!');
