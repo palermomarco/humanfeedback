@@ -1,0 +1,6 @@
+{
+  "name": { "message": "humanfeedback" },
+  "description": { "message": "Cliquez sur les textes ou images d'une page, proposez des modifications et copiez-les : prompt pour agent IA, fichier ou lien." },
+  "action": { "message": "Relire cette page" },
+  "cannotRun": { "message": "humanfeedback ne peut pas fonctionner sur cette page" }
+}

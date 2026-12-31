@@ -157,7 +157,7 @@ Any page where you can add a script tag.
 
 - Tested: plain static HTML, and a client-rendered page that re-renders itself and changes the address with `pushState` (both in Chrome, see `examples/static-html` and `examples/spa`).
 - Deployed: an earlier version runs on an Astro site with the Cloudflare Workers backend.
-- Phone layout: tested in Chrome's phone emulation. Safari and iOS are not tested.
+- Phone layout: tested on an iPhone in Safari (December 2026) and in Chrome's phone emulation. Safari on a Mac is not tested.
 - Other frameworks and site builders (WordPress, Webflow, Next.js and so on): expected to work, not yet tested.
 
 ## Show it only to reviewers
@@ -285,7 +285,7 @@ It was run on Cloudflare Workers and on Node only.
 - A fragment share link (`#review=...`) holds the review inside the link. Browsers do not send the fragment to any server. Anyone who has the link can read the review, and so can any app you paste it into.
 - A short share link (`?review=<id>`) is stored in your Worker for 90 days. Anyone who has it can read it.
 - A share link can only propose changes to text and image notes. Entries that point at anything else are dropped, text is applied as text and never as markup, and proposed text shows only while review mode is on.
-- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.0`) or copy the file to your own site.
+- The script from the CDN runs on your page with full page access, like any script. Pin an exact version (`humanfeedback@0.4.1`) or copy the file to your own site.
 - The key and `ALLOWED_ORIGINS` stop other websites from using your Worker. They do not stop a program that sends its own `Origin` header and has the key.
 - Telemetry is off unless the site owner turns it on (see below).
 

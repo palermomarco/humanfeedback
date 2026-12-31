@@ -30,8 +30,8 @@ The build writes `extension/dist/<browser>/` (load it unpacked) and a zip of it.
 | `build.mjs` | Puts `../src/overlay.js` and `src/launcher.js` in one function (`content.js`), because content scripts are not ES modules. Stops if `overlay.js` no longer has the shape it expects |
 | `manifest.base.json` | The manifest for every browser. `<browser>/manifest.json` adds or replaces top-level keys |
 | `src/background.js` | On a click, puts `content.js` into the current tab |
-| `src/launcher.js` | Starts, stops or hands over to the page's own overlay, and holds the texts that differ from the script tag |
-| `src/_locales/`, `src/icons/` | Name and description in English and Italian, and the icon |
+| `src/launcher.js` | Starts, stops or hands over to the page's own overlay, and adds to the overlay's texts what differs from the script tag |
+| `src/_locales/`, `src/icons/` | Name, description and button text in the overlay's six languages (English is the default), and the icon |
 | `test/pages.mjs` | Test pages: plain, strict policy, page with its own overlay, page whose script is blocked |
 | `chrome/`, `firefox/`, `safari/` | What belongs to one browser: manifest keys, `check.mjs` (test in the real browser), `README.md`, `listing.md` (store texts), `store/` (store images) |
 

@@ -1,22 +1,51 @@
 // The end of content.js: build.mjs puts src/overlay.js above this file in the same function, so its functions are in scope.
 
 // On a site without the script tag, a share link shows nothing to someone who does not have the extension.
-const EXTENSION_MESSAGES = {
+// `needs` is for the reviewer, `open` for the person who gets the link; the rest comes from the overlay's own strings.
+const EXTENSION_TEXT = {
   en: {
-    'share.text': 'Proposed changes for this page. To see them, open the link and click the button of the humanfeedback browser extension.',
-    'status.share_sent': 'Link shared. To see the changes, the other person needs the humanfeedback extension. Your changes stay saved on this device.',
-    'status.share_copied': 'Link copied. To see the changes, the other person needs the humanfeedback extension. "Copy prompt for agent" and "Download file" work for anyone.',
-    'status.link_copied': 'Link copied. To see the changes, the other person needs the humanfeedback extension: ',
-    'status.no_endpoint': 'The address has a "review" parameter, but the extension cannot load short review links.',
+    needs: 'To see the changes, the other person needs the humanfeedback extension.',
+    open: 'You need the humanfeedback browser extension: open the link, then click its button.',
+    shortLink: 'The extension cannot load short review links.',
   },
   it: {
-    'share.text': 'Modifiche proposte per questa pagina. Per vederle, apri il link e premi il pulsante dell\'estensione humanfeedback nel browser.',
-    'status.share_sent': 'Link condiviso. Per vedere le modifiche, l\'altra persona deve avere l\'estensione humanfeedback. Le modifiche restano salvate su questo dispositivo.',
-    'status.share_copied': 'Link copiato. Per vedere le modifiche, l\'altra persona deve avere l\'estensione humanfeedback. "Copia prompt per l\'agente" e "Scarica file" funzionano per tutti.',
-    'status.link_copied': 'Link copiato. Per vedere le modifiche, l\'altra persona deve avere l\'estensione humanfeedback: ',
-    'status.no_endpoint': 'L\'indirizzo contiene un parametro "review", ma l\'estensione non può caricare i link di revisione brevi.',
+    needs: "Per vedere le modifiche, l'altra persona deve avere l'estensione humanfeedback.",
+    open: "Serve l'estensione humanfeedback per il browser: apri il link, poi premi il suo pulsante.",
+    shortLink: "L'estensione non può caricare i link di revisione brevi.",
+  },
+  es: {
+    needs: 'Para ver los cambios, la otra persona necesita la extensión humanfeedback.',
+    open: 'Necesitas la extensión humanfeedback para el navegador: abre el enlace y pulsa su botón.',
+    shortLink: 'La extensión no puede cargar enlaces de revisión cortos.',
+  },
+  fr: {
+    needs: "Pour voir les modifications, l'autre personne a besoin de l'extension humanfeedback.",
+    open: "Il vous faut l'extension de navigateur humanfeedback : ouvrez le lien, puis cliquez sur son bouton.",
+    shortLink: "L'extension ne peut pas charger les liens de relecture courts.",
+  },
+  de: {
+    needs: 'Um die Änderungen zu sehen, braucht die andere Person die Erweiterung humanfeedback.',
+    open: 'Sie brauchen die Browser-Erweiterung humanfeedback: Öffnen Sie den Link und klicken Sie auf ihre Schaltfläche.',
+    shortLink: 'Die Erweiterung kann keine kurzen Prüfungslinks laden.',
+  },
+  pt: {
+    needs: 'Para ver as alterações, a outra pessoa precisa da extensão humanfeedback.',
+    open: 'Você precisa da extensão humanfeedback para o navegador: abra o link e clique no botão dela.',
+    shortLink: 'A extensão não consegue carregar links de revisão curtos.',
   },
 };
+
+function extensionMessages(lang) {
+  const { needs, open, shortLink } = EXTENSION_TEXT[lang];
+  const own = MESSAGES[lang];
+  return {
+    'share.text': `${own['share.text']} ${open}`,
+    'status.share_sent': `${own['status.share_sent']} ${needs}`,
+    'status.share_copied': `${own['status.share_copied']} ${needs}`,
+    'status.link_copied': `${needs} ${own['status.link_copied']}`, // the link follows
+    'status.no_endpoint': shortLink,
+  };
+}
 
 let stop = null;
 let host = null;
@@ -40,7 +69,7 @@ function toggle() {
   if (own) { own.click(); return; }
   if (running) return;
   const lang = resolveLang(undefined, document.documentElement.getAttribute('lang'));
-  stop = initReview(document, window, { endpoint: '', telemetry: 'off', lang, messages: EXTENSION_MESSAGES[lang] });
+  stop = initReview(document, window, { endpoint: '', telemetry: 'off', lang, messages: extensionMessages(lang) });
   host = document.querySelector('[data-review-host]');
   const button = host?.shadowRoot.querySelector('[data-review-fab]');
   if (button?.getAttribute('aria-expanded') === 'false') button.click();

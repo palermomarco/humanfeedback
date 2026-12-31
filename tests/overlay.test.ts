@@ -1351,7 +1351,7 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       vi.stubGlobal('fetch', fetchSpy);
       initReview(document, window);
       expect(window.location.search).toBe('?x=1');
-      await vi.waitFor(() => expect(status()).toBe('1 changes loaded from the shared link. The page now shows the proposed text, not the published text.'));
+      await vi.waitFor(() => expect(status()).toBe('Changes loaded from the shared link: 1. The page now shows the proposed text, not the published text.'));
       expect((fetchSpy.mock.calls[0] as unknown as [string])[0]).toBe(`https://w.example/r/${ID}`);
       expect(document.documentElement.classList.contains('review-on')).toBe(true);
       expect(q('#p1').textContent).toBe('Shared text');
@@ -1359,6 +1359,31 @@ describe('review overlay: live panel, markers, reopening, prompt and share', () 
       expect(readStore(localStorage).revisions).toHaveLength(1);
       expect(readStore(localStorage).reviewer).toBe('');
       expect(fabText()).toBe('Close review · 1');
+    });
+
+    it('the status follows the review: closed, reopened, cleared, replaced', async () => {
+      const load = async () => {
+        withEndpoint();
+        window.history.replaceState(null, '', `/?review=${ID}`);
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(base), { status: 200 })));
+        initReview(document, window);
+        await vi.waitFor(() => expect(status()).toBe(open));
+      };
+      const open = MESSAGES.en['status.shared_loaded'].replace('{n}', '1');
+      const closed = MESSAGES.en['status.shared_closed'].replace('{n}', '1');
+      const fab = () => ui('[data-review-fab]')!;
+      await load();
+      fab().click();
+      expect(q('#p1').textContent).not.toBe('Shared text');
+      expect(status()).toBe(closed);
+      fab().click();
+      expect(q('#p1').textContent).toBe('Shared text');
+      expect(status()).toBe(open);
+      ui('[data-review-clear]')!.click();
+      ui('[data-review-clear]')!.click();
+      expect(status()).toBe('');
+      fab().click();
+      expect(status()).toBe('');
     });
 
     it('a 404 leaves state untouched and shows the not-found message', async () => {
@@ -2491,7 +2516,7 @@ describe('review overlay: zero configuration, links, SPA, images, phone sheet, C
       start();
       expect(window.location.search).toBe('?x=1');
       expect(window.location.hash).toBe('#top');
-      await vi.waitFor(() => expect(status()).toBe('1 changes loaded from the shared link. The page now shows the proposed text, not the published text.'));
+      await vi.waitFor(() => expect(status()).toBe('Changes loaded from the shared link: 1. The page now shows the proposed text, not the published text.'));
       expect(document.documentElement.classList.contains('review-on')).toBe(true);
       expect(q('#p1').textContent).toBe('From the link');
       expect(markerIds()).toEqual(['f1']);
@@ -2511,7 +2536,7 @@ describe('review overlay: zero configuration, links, SPA, images, phone sheet, C
       ] }, globalThis);
       window.history.replaceState(null, '', `/#review=${encoded}`);
       start();
-      await vi.waitFor(() => expect(status()).toBe('1 changes loaded from the shared link. The page now shows the proposed text, not the published text.'));
+      await vi.waitFor(() => expect(status()).toBe('Changes loaded from the shared link: 1. The page now shows the proposed text, not the published text.'));
       expect(q('#p1').textContent).toBe('<img src=x onerror=1>');
       expect(document.querySelector('img')).toBeNull();
     });
@@ -3458,7 +3483,7 @@ describe('review overlay: untrusted revisions, proposed text only in review mode
       window.history.replaceState(null, '', `/#review=${await encode(revisions)}`);
       localStorage.clear();
       start();
-      await vi.waitFor(() => expect(status()).toContain('1 changes loaded'));
+      await vi.waitFor(() => expect(status()).toContain('Changes loaded from the shared link: 1'));
       expect(readStore(localStorage).revisions.map((r: any) => r.id)).toEqual(['good']);
     });
   });
@@ -3735,7 +3760,7 @@ describe('review overlay: untrusted revisions, proposed text only in review mode
       click(q('#p1'));
       const html = q('#p1').innerHTML;
       release(new Response(JSON.stringify({ reviewer: 'X', revisions: [rev(), rev({ id: 'r2', selector: '#p2', original: 'Second', proposed: 'S2' })] }), { status: 200 }));
-      await vi.waitFor(() => expect(status()).toContain('changes loaded'));
+      await vi.waitFor(() => expect(status()).toContain('Changes loaded'));
       expect(q('#p2').textContent).toBe('S2');
       expect(q('#p1').innerHTML).toBe(html);
     });

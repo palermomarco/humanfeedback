@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom';
 // @ts-expect-error This project intentionally omits @types/node; Vitest runs this in Node.
 import { readFileSync } from 'node:fs';
 import { BROWSERS, contentScript, manifest } from '../extension/build.mjs';
+import { MESSAGES } from '../src/overlay.js';
 
 const code: string = contentScript();
 const overlay = readFileSync(new URL('../src/overlay.js', import.meta.url), 'utf8');
@@ -103,7 +104,8 @@ describe('extension content script', () => {
   });
 
   it('says that the other person needs the extension, in the language of the page', async () => {
-    for (const [lang, words] of [['en', 'needs the humanfeedback extension'], ['it-IT', 'deve avere l\'estensione humanfeedback']]) {
+    for (const lang of Object.keys(MESSAGES)) {
+      const needs = code.match(new RegExp(`^  ${lang}: \\{\\n    needs: (['"])(.*)\\1,$`, 'm'))![2];
       page = open(undefined, { lang });
       Object.defineProperty(page.window.navigator, 'clipboard', { value: { writeText: async () => {} } });
       Object.assign(page.window, { TextEncoder });
@@ -114,7 +116,7 @@ describe('extension content script', () => {
       page.ui('[data-review-save]')!.click();
       for (const button of ['[data-review-send]', '[data-review-share]']) {
         page.ui(button)!.click();
-        await vi.waitFor(() => expect(page.ui('[data-review-status]')!.textContent).toContain(words));
+        await vi.waitFor(() => expect(page.ui('[data-review-status]')!.textContent).toContain(needs));
       }
     }
   });
@@ -166,7 +168,9 @@ describe('extension build', () => {
 
   it('has the same strings in every language, within the store limits', () => {
     const strings = (lang: string) => JSON.parse(readFileSync(new URL(`../extension/src/_locales/${lang}/messages.json`, import.meta.url), 'utf8'));
-    expect(Object.keys(strings('it'))).toEqual(Object.keys(strings('en')));
-    for (const lang of ['en', 'it']) expect(strings(lang).description.message.length).toBeLessThanOrEqual(132);
+    for (const lang of ['en', 'it', 'es', 'fr', 'de', 'pt_BR']) {
+      expect(Object.keys(strings(lang))).toEqual(Object.keys(strings('en')));
+      expect(strings(lang).description.message.length, lang).toBeLessThanOrEqual(132);
+    }
   });
 });

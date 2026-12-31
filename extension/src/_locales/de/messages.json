@@ -1,0 +1,6 @@
+{
+  "name": { "message": "humanfeedback" },
+  "description": { "message": "Texte oder Bilder auf jeder Seite anklicken, Änderungen vorschlagen und als Prompt für den KI-Agenten, Datei oder Link kopieren." },
+  "action": { "message": "Diese Seite prüfen" },
+  "cannotRun": { "message": "humanfeedback kann auf dieser Seite nicht ausgeführt werden" }
+}
